@@ -1,0 +1,19 @@
+# Deep Learning & Translation
+torch>=2.1.0
+transformers>=4.38.0
+sentencepiece>=0.2.0
+sacremoses>=0.1.1
+ctranslate2>=4.0.0
+
+# Document & Image Processing
+Pillow>=10.0.0
+pytesseract>=0.3.10
+pymupdf>=1.23.0
+
+# Web UI
+gradio>=4.31.0
+
+# PDF Generation & Multilingual Text Handling
+reportlab>=4.1.0
+arabic-reshaper>=3.0.0
+python-bidi>=0.6.0
