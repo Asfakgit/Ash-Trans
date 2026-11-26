@@ -1786,6 +1786,28 @@ def create_ui():
     return demo
 
 
+AUTH_FILE = BASE_DIR / "auth.json"
+
+
+def login_credentials() -> Optional[List[Tuple[str, str]]]:
+    """Username/password from auth.json ({"username": "...", "password": "..."}), or None.
+
+    Needed when the app is reachable from the internet (run_remote.sh); without the
+    file the app opens without a login, as before. auth.json is kept out of git.
+    """
+    if not AUTH_FILE.is_file():
+        return None
+    try:
+        data = json.loads(AUTH_FILE.read_text(encoding="utf-8"))
+        user, password = str(data["username"]).strip(), str(data["password"])
+        if user and password:
+            return [(user, password)]
+    except Exception:
+        traceback.print_exc()
+    logger.warning("auth.json is not valid; starting without a login")
+    return None
+
+
 def launch_kwargs():
     return dict(
         theme=build_theme(),
@@ -1793,6 +1815,8 @@ def launch_kwargs():
         head=head_html(),
         favicon_path=str(ICONS_DIR / "icon-512.png"),
         pwa=True,
+        auth=login_credentials(),
+        auth_message=f"Sign in to {APP_NAME}",
     )
 
 

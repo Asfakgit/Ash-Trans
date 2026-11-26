@@ -78,6 +78,9 @@ public class MainActivity extends BridgeActivity {
             if (userAgent != null) {
                 request.addRequestHeader("User-Agent", userAgent);
             }
+            // Free ngrok links show a "you are about to visit" page to browsers; this header
+            // skips it so the download is the PDF, not that page.
+            request.addRequestHeader("ngrok-skip-browser-warning", "1");
             request.setTitle(fileName);
             request.setDescription(getString(R.string.app_name));
             request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);

@@ -6,11 +6,14 @@
     "androidScheme": "https",
     "hostname": "localhost",
     "cleartext": true,
-    "allowNavigation": ["*"],
+    "allowNavigation": [
+      "*"
+    ],
     "errorPath": "offline.html"
   },
   "android": {
     "allowMixedContent": true,
     "backgroundColor": "#f4f7f5"
-  }
+  },
+  "overrideUserAgent": "AshTransApp/1.0 (Android; WebView)"
 }

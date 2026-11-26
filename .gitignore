@@ -9,3 +9,8 @@ data/translation_cache.db*
 data/splits/
 data/img2pdf/
 models/
+
+# Login for remote access, and the fixed ngrok address (local to this PC)
+auth.json
+.ngrok_domain
+data/server.log
