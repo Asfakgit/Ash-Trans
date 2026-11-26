@@ -1098,13 +1098,12 @@ def features_footer_html():
     return f"""
 <section class="at-features" aria-label="Why {APP_NAME}">{"".join(cards)}
 </section>
-<footer class="at-footer">
+<footer class="at-footer at-footer-compact">
   <div class="at-footer-brand">
-    <img src="{icon_url('logo-128.png')}" alt="" width="28" height="28" />
+    <img src="{icon_url('logo-128.png')}" alt="" width="18" height="18" />
     <b>{APP_NAME}</b>
   </div>
-  <p>Free text, PDF and image tools that run on your computer</p>
-  <p class="at-footer-meta">Meta NLLB-200 &middot; Tesseract OCR &middot; PyMuPDF</p>
+  <p>&middot; Crafted by Ashfak</p>
 </footer>
 """
 

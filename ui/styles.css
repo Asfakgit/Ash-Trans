@@ -2337,3 +2337,31 @@ gradio-app > .gradio-container,
 .at-img-panes > .at-pane {
   width: 100% !important;
 }
+
+/* Footer: one short line */
+.at-footer.at-footer-compact {
+  flex-direction: row;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 10px 0 2px;
+}
+
+.at-footer-compact .at-footer-brand {
+  margin-bottom: 0;
+  gap: 5px;
+}
+
+.at-footer-compact .at-footer-brand img {
+  width: 16px;
+  height: 16px;
+}
+
+.at-footer-compact .at-footer-brand b {
+  font-size: 12px;
+}
+
+.at-footer-compact p {
+  font-size: 11px;
+}

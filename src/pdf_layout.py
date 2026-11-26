@@ -11,9 +11,11 @@ How a page is processed:
    the edges are kept as they are, and ALL CAPS / curly quotes are tidied so the
    model translates them instead of copying them.
 4. Translate the whole page in one batch per source language.
-5. Remove only the original glyphs (pictures, borders and cell shading stay), then
-   fit each translation into its own cell: original size first, then growing into
-   free space up to the next border or text, shrinking only when it must.
+5. Give each translation exactly its original box (overlapping boxes are shrunk apart),
+   remove all original glyphs of those boxes in one redaction pass (pictures, borders
+   and cell shading stay), then draw each translation with insert_htmlbox inside its
+   box only: original size, then tighter lines, then smaller text. Nothing is drawn
+   outside its box, so translations cannot overlap.
 
 Scanned pages go through the same steps using Tesseract's line boxes; the old
 text is painted over with the surrounding background colour instead of removed.
@@ -21,9 +23,9 @@ text is painted over with the surrounding background colour instead of removed.
 from __future__ import annotations
 
 import html
-import io
 import logging
 import re
+import traceback
 from collections import Counter
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -36,6 +38,9 @@ from src.config import LANGUAGES
 from src.text_utils import clean_mt_output, normalize_for_mt, split_into_sentences
 
 logger = logging.getLogger(__name__)
+
+# True: draw a thin red rectangle around every detected text box in the output PDF.
+DEBUG_LAYOUT = False
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 FONT_DIRS = (BASE_DIR / "fonts", Path("/usr/share/fonts/truetype/noto"))
@@ -95,7 +100,7 @@ def _fonts() -> Tuple[str, pymupdf.Archive]:
         for weight, name in (("normal", regular), ("bold", bold)):
             if any((d / name).is_file() for d in dirs):
                 rules.append(f"@font-face {{font-family: {family}; font-weight: {weight}; src: url('{name}');}}")
-    rules.append("body, div, span {margin: 0; padding: 0;}")
+    rules.append("body, div, span, p {margin: 0; padding: 0;}")
     return "\n".join(rules), archive
 
 
@@ -168,7 +173,7 @@ class _Line:
     rect: pymupdf.Rect
     text: str
     spans: List[_Span]
-    frags: List[pymupdf.Rect]
+    frags: List[pymupdf.Rect]   # bbox of every original span (visible or hidden): redacted
     size: float = 10.0
     script: Optional[str] = None
     segments: List[Tuple[str, Optional[str]]] = field(default_factory=list)
@@ -341,7 +346,8 @@ def _read_lines(page: pymupdf.Page) -> Tuple[List[_Line], List[pymupdf.Rect], in
                     color=int(s.get("color", 0)),
                 ))
             if out_spans:
-                lines.append(_Line(rect, text, out_spans, [pymupdf.Rect(rect)]))
+                boxes = [pymupdf.Rect(s["bbox"]) for s in spans if s["text"].strip()]
+                lines.append(_Line(rect, text, out_spans, boxes or [pymupdf.Rect(rect)]))
     return lines, fixed, visible, hidden
 
 
@@ -780,9 +786,23 @@ def _font_runs(text: str, family: str) -> str:
     )
 
 
-def _html(text: str, family: str, style: _Style, align: str, rtl: bool) -> str:
+# Fitting steps for insert_htmlbox, tried in order (the first one that fits wins):
+# original size -> tighter line spacing -> shrink as much as needed.
+# (MuPDF's HTML engine ignores letter-spacing, word-spacing and font-stretch, so
+# tighter letters are not possible; measured with PyMuPDF 2.1.)
+_FIT_STEPS = (
+    # (line-height, scale_low)
+    (1.15, 1),
+    (1.1, 1),
+    (1.1, 0),
+)
+
+
+def _html(text: str, family: str, style: _Style, align: str, rtl: bool,
+          line_height: float = 1.15) -> str:
     css = (
-        f"font-family: {family}; font-size: {style.size:.2f}pt; line-height: 1.2; "
+        f"font-family: {family}; font-size: {style.size:.2f}pt; line-height: {line_height}; "
+        f"margin: 0; padding: 0; "
         f"color: {style.color}; font-weight: {'bold' if style.bold else 'normal'}; "
         f"font-style: {'italic' if style.italic else 'normal'}; text-align: {align};"
     )
@@ -790,9 +810,9 @@ def _html(text: str, family: str, style: _Style, align: str, rtl: bool) -> str:
     return f'<div{direction} style="{css}">{_font_runs(text, family)}</div>'
 
 
-def _h_limits(rect, idx, obstacles, geo: _Geometry, pad=1.5, text_pad=1.5) -> Tuple[float, float]:
-    """How far a unit may widen: up to the next border (pad) or the next text (text_pad,
-    so a paragraph never runs right up against the neighbouring column)."""
+def _h_limits(rect, idx, obstacles, geo: _Geometry, pad=1.5) -> Tuple[float, float]:
+    """Free space left and right of a unit (up to the next border or text): used only
+    to recognise centred and right-aligned text, never to widen a box."""
     left, right = geo.content.x0, geo.content.x1
     ylo, yhi = rect.y0 + 0.2 * rect.height, rect.y1 - 0.2 * rect.height
     for x, y0, y1 in geo.vborders:
@@ -806,30 +826,10 @@ def _h_limits(rect, idx, obstacles, geo: _Geometry, pad=1.5, text_pad=1.5) -> Tu
         if j == idx or o.y1 < ylo or o.y0 > yhi:
             continue
         if o.x0 >= rect.x1 - 1:
-            right = min(right, o.x0 - text_pad)
+            right = min(right, o.x0 - pad)
         elif o.x1 <= rect.x0 + 1:
-            left = max(left, o.x1 + text_pad)
+            left = max(left, o.x1 + pad)
     return min(rect.x0, left), max(rect.x1, right)
-
-
-def _bottom_limit(x0, x1, y_from, idx, obstacles, geo: _Geometry, pad=1.0, overlap=1.0) -> float:
-    """Lowest y a unit may grow to. `overlap`: line boxes of consecutive paragraphs often
-    overlap by a couple of points, so text starting up to that far above y_from is still below."""
-    bottom = geo.content.y1
-    for y, a, b in geo.hborders:
-        if y >= y_from - 0.5 and b > x0 + 1 and a < x1 - 1:
-            bottom = min(bottom, y)
-    for j, o in enumerate(obstacles):
-        if j != idx and o.y0 >= y_from - overlap and o.x1 > x0 + 1 and o.x0 < x1 - 1:
-            bottom = min(bottom, o.y0)
-    return max(y_from, bottom - pad)
-
-
-def _in_cell(r: pymupdf.Rect, geo: _Geometry) -> bool:
-    """A border just above and just below: the unit sits in a table cell."""
-    def near(lo, hi):
-        return any(lo <= y <= hi and b > r.x0 + 1 and a < r.x1 - 1 for y, a, b in geo.hborders)
-    return near(r.y0 - 8, r.y0 + 1) and near(r.y1 - 1, r.y1 + 8)
 
 
 def _alignment(unit: _Unit, left: float, right: float) -> str:
@@ -846,6 +846,7 @@ def _alignment(unit: _Unit, left: float, right: float) -> str:
             return "right"
         if spread <= tol and max(x1s) - min(x1s) > tol:
             return "left"
+        # (justified paragraphs stay left-aligned: long Malayalam words leave wide gaps)
     r = unit.rect
     free_l, free_r = r.x0 - left, right - r.x1
     if free_l > 6 and free_r > 6 and abs(free_l - free_r) <= 0.2 * (free_l + free_r) + 3:
@@ -855,93 +856,71 @@ def _alignment(unit: _Unit, left: float, right: float) -> str:
     return "left"
 
 
-_NO_OVERFLOW = pymupdf.mupdf.FZ_PLACE_STORY_FLAG_NO_OVERFLOW
+# ------------------------------------------------------------------ text boxes
+def _split_overlap(a: pymupdf.Rect, b: pymupdf.Rect) -> bool:
+    """Two translation boxes intersect: cut both at the middle of the overlap,
+    along the axis where the overlap is thinnest. Returns True if anything changed."""
+    inter = a & b
+    if inter.is_empty or inter.width < 0.05 or inter.height < 0.05:
+        return False
+    if inter.height <= inter.width:  # stacked: split horizontally
+        top, bottom = (a, b) if a.y0 + a.y1 <= b.y0 + b.y1 else (b, a)
+        mid = (inter.y0 + inter.y1) / 2
+        top.y1, bottom.y0 = min(top.y1, mid), max(bottom.y0, mid)
+    else:  # side by side: split vertically
+        left, right = (a, b) if a.x0 + a.x1 <= b.x0 + b.x1 else (b, a)
+        mid = (inter.x0 + inter.x1) / 2
+        left.x1, right.x0 = min(left.x1, mid), max(right.x0, mid)
+    return True
 
 
-def _try_fit(markup: str, rect: pymupdf.Rect, scale_low: float):
-    if rect.width < 2 or rect.height < 2:
-        return None
-    css, archive = _fonts()
-    story = pymupdf.Story(markup, user_css=css, archive=archive)
-    fit = story.fit_scale(
-        pymupdf.Rect(0, 0, rect.width, rect.height),
-        scale_min=1,
-        scale_max=None if scale_low <= 0 else 1 / scale_low,
-        flags=_NO_OVERFLOW,
-    )
-    if not fit.big_enough:
-        return None
-    return story, fit
-
-
-def _place(unit: _Unit, idx: int, obstacles, geo: _Geometry, tgt_lang: str, original=None):
-    """Pick the box for a translation and return (story, fit, target rect).
-    `original`: the obstacles before any translation was placed (for judging alignment)."""
-    style = _style(unit)
-    family = TARGET_FAMILY.get(tgt_lang, "NotoSans")
-    rtl = LANGUAGES.get(tgt_lang, {}).get("direction") == "rtl"
-    r = unit.rect
-    # alignment is judged on the original free space; the box keeps about half a
-    # character away from the neighbouring column
-    align = _alignment(unit, *_h_limits(r, idx, original or obstacles, geo))
-    left, right = _h_limits(r, idx, obstacles, geo, text_pad=max(1.5, 0.5 * style.size))
-    if rtl and align == "left":
-        align = "right"
-
-    if align == "center":
-        half = min((r.x0 + r.x1) / 2 - left, right - (r.x0 + r.x1) / 2)
-        wx0, wx1 = (r.x0 + r.x1) / 2 - half, (r.x0 + r.x1) / 2 + half
-    elif align == "right":
-        wx0, wx1 = left, r.x1
+def _push_off(box: pymupdf.Rect, fixed: pymupdf.Rect) -> bool:
+    """A translation box covers text that stays: move the box's edge off it."""
+    inter = box & fixed
+    if inter.is_empty or inter.width < 0.05 or inter.height < 0.05:
+        return False
+    if inter.height <= inter.width:
+        if box.y0 + box.y1 <= fixed.y0 + fixed.y1:
+            box.y1 = min(box.y1, fixed.y0)
+        else:
+            box.y0 = max(box.y0, fixed.y1)
     else:
-        wx0, wx1 = r.x0, right
-
-    slack = 0.45 * style.size
-    overlap = 0.5 * style.size
-    base_floor = _bottom_limit(r.x0, r.x1, r.y1, idx, obstacles, geo, overlap=overlap)
-    base = pymupdf.Rect(r.x0, r.y0, r.x1, max(r.y1, min(r.y1 + slack, base_floor)))
-    floor = _bottom_limit(wx0, wx1, r.y1, idx, obstacles, geo, overlap=overlap)
-    wide = pymupdf.Rect(wx0, r.y0, wx1, max(r.y1, min(r.y1 + slack, floor)))
-    tall = pymupdf.Rect(wx0, r.y0, wx1, max(wide.y1, floor))
-    # centre vertically on one-line units and inside table cells; paragraphs start at the top
-    center_v = len(unit.lines) == 1 or _in_cell(r, geo)
-
-    markup = _html(unit.translated, family, style, align, rtl)
-    for rect, scale_low, centered in ((base, 1, center_v), (wide, 1, center_v), (tall, 1, False),
-                                      (tall, 0.6, False), (tall, 0, False)):
-        result = _try_fit(markup, rect, scale_low)
-        if result is None:
-            continue
-        story, fit = result
-        target = pymupdf.Rect(rect)
-        if centered:
-            used = pymupdf.Rect(fit.filled).y1 / fit.parameter
-            dy = (r.height - used) / 2
-            if dy > 0.5:
-                target = target + (0, dy, 0, dy)
-        return story, fit, target
-    return None
+        if box.x0 + box.x1 <= fixed.x0 + fixed.x1:
+            box.x1 = min(box.x1, fixed.x0)
+        else:
+            box.x0 = max(box.x0, fixed.x1)
+    return True
 
 
-def _draw(page: pymupdf.Page, placements) -> None:
-    """Render every translation of the page into one scratch PDF, then stamp them on."""
-    if not placements:
-        return
-    buf = io.BytesIO()
-    writer = pymupdf.DocumentWriter(buf)
-    for story, fit, _ in placements:
-        device = writer.begin_page(fit.rect)
-        story.reset()
-        story.place(fit.rect)
-        story.draw(device)
-        writer.end_page()
-    writer.close()
-    scratch = pymupdf.open("pdf", buf.getvalue())
-    try:
-        for i, (_, _, target) in enumerate(placements):
-            page.show_pdf_page(target, scratch, i, keep_proportion=True, overlay=True)
-    finally:
-        scratch.close()
+def _separate_boxes(boxes: Dict[int, pymupdf.Rect], fixed: Sequence[pymupdf.Rect]) -> None:
+    """Shrink the translation boxes (in place) until no two intersect and none covers
+    text that keeps its original glyphs. Boxes only ever get smaller."""
+    ids = sorted(boxes, key=lambda i: (boxes[i].y0, boxes[i].x0))
+    for _ in range(4):
+        changed = False
+        for n, i in enumerate(ids):
+            a = boxes[i]
+            for j in ids[n + 1:]:
+                b = boxes[j]
+                if b.y0 > a.y1 + 1:
+                    break  # sorted by top: nothing further down can touch a
+                changed |= _split_overlap(a, b)
+            for f in fixed:
+                changed |= _push_off(a, f)
+        if not changed:
+            return
+
+
+def _insert(page: pymupdf.Page, rect: pymupdf.Rect, text: str, family: str, style: _Style,
+            align: str, rtl: bool) -> bool:
+    """Draw text inside rect (never outside) with insert_htmlbox; True if drawn."""
+    css, archive = _fonts()
+    for line_height, scale_low in _FIT_STEPS:
+        markup = _html(text, family, style, align, rtl, line_height)
+        spare, _scale = page.insert_htmlbox(rect, markup, css=css, scale_low=scale_low, archive=archive)
+        if spare >= 0:  # -1: did not fit at this step, nothing was drawn
+            return True
+    return False
 
 
 def _page_text(units: Sequence[_Unit]) -> str:
@@ -1077,47 +1056,75 @@ def translate_plans(plans: Sequence[PagePlan], translator, tgt_lang: str, speed_
 
 
 def render_page(plan: PagePlan, tgt_lang: str) -> str:
-    """Replace the page's text with its translations. Returns the page text in reading order."""
+    """Replace the page's text with its translations. Returns the page text in reading order.
+
+    1. Each translated unit gets exactly its original box; overlapping boxes are shrunk
+       apart, and no box may cover text that keeps its original glyphs.
+    2. All original text of those units is removed in ONE apply_redactions call
+       (images and line art untouched), before anything is drawn.
+    3. Each translation is drawn with insert_htmlbox inside its box only, shrinking the
+       text when it doesn't fit. If drawing fails, the original text goes back in the box.
+    """
     if plan.note:
         return plan.note
     page, units, geo = plan.page, plan.units, plan.geo
     obstacles = [u.rect for u in units] + list(plan.fixed) + list(geo.pictures)
-    original = list(obstacles)
-    placements, changed = [], []
-    for i, u in enumerate(units):
-        if u.keep or not u.translated.strip():
-            continue
-        placed = _place(u, i, obstacles, geo, tgt_lang, original)
-        if placed is None:
-            logger.warning("Could not fit translation for %r", u.translated[:40])
-            continue
-        placements.append(placed)
-        changed.append(u)
-        # the space this translation grew into is now taken: later units must not use it
-        _, fit, target = placed
-        used = pymupdf.Rect(fit.filled).y1 / fit.parameter
-        obstacles[i] = u.rect | pymupdf.Rect(target.x0, target.y0, target.x1, target.y0 + used)
 
+    boxes: Dict[int, pymupdf.Rect] = {
+        i: pymupdf.Rect(u.rect) for i, u in enumerate(units) if not u.keep and u.translated.strip()
+    }
+    stays = [u.rect for i, u in enumerate(units) if i not in boxes] + list(plan.fixed)
+    _separate_boxes(boxes, stays)
+    for i in [i for i, b in boxes.items() if b.width < 2 or b.height < 2]:
+        logger.warning("No room left for %r; keeping the original", units[i].original_text()[:40])
+        del boxes[i]  # nothing removed, so the original text stays
+
+    # remove the original text of every unit we redraw (once, before drawing)
     if plan.scanned:
         sx, sy = plan.scale
-        for u in changed:
-            for line in u.lines:
+        for i in boxes:
+            for line in units[i].lines:
                 box = line.rect + (-1.5, -1.5, 1.5, 1.5)
                 color = _sample_background(plan.img, (box.x0 * sx, box.y0 * sy, box.x1 * sx, box.y1 * sy))
                 page.draw_rect(box, color=None, fill=color, overlay=True)
-    else:
-        for u in changed:
-            for line in u.lines:
-                r, h = line.rect, line.rect.height
-                # middle band of the whole line: removes its glyphs (including odd Type3
-                # glyphs between fragments) without touching the lines above and below
-                page.add_redact_annot(pymupdf.Rect(r.x0 - 0.5, r.y0 + 0.25 * h, r.x1 + 0.5, r.y1 - 0.25 * h),
-                                      fill=False, cross_out=False)
-        if changed:
-            page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE,
-                                  graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
-                                  text=pymupdf.PDF_REDACT_TEXT_REMOVE)
-    _draw(page, placements)
+    elif boxes:
+        for i in boxes:
+            for line in units[i].lines:
+                for r in line.frags:
+                    h = r.height
+                    # middle band of each span: its glyphs, not the neighbouring lines'
+                    page.add_redact_annot(pymupdf.Rect(r.x0 - 0.5, r.y0 + 0.25 * h, r.x1 + 0.5, r.y1 - 0.25 * h),
+                                          fill=False, cross_out=False)
+        page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE,
+                              graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
+                              text=pymupdf.PDF_REDACT_TEXT_REMOVE)
+
+    family = TARGET_FAMILY.get(tgt_lang, "NotoSans")
+    rtl = LANGUAGES.get(tgt_lang, {}).get("direction") == "rtl"
+    for i, box in boxes.items():
+        u = units[i]
+        style = _style(u)
+        align = _alignment(u, *_h_limits(u.rect, i, obstacles, geo))
+        if rtl and align == "left":
+            align = "right"
+        try:
+            if _insert(page, box, u.translated, family, style, align, rtl):
+                continue
+            raise RuntimeError("translation did not fit")
+        except Exception:
+            traceback.print_exc()
+            logger.warning("Could not draw translation for %r; keeping the original", u.translated[:40])
+        try:  # put the original text back in the same box
+            original_family = TARGET_FAMILY.get(SCRIPT_LANG.get(u.chosen_script or "latn", "English"), "NotoSans")
+            _insert(page, box, u.original_text(), original_family, style, "left", False)
+            u.translated = u.original_text()
+        except Exception:
+            traceback.print_exc()
+
+    if DEBUG_LAYOUT:  # thin red box around every detected text box
+        for i, u in enumerate(units):
+            page.draw_rect(boxes.get(i, u.rect), color=(1, 0, 0), width=0.4, overlay=True)
+
     plan.img = None  # free the page image
     return _page_text(units)
 

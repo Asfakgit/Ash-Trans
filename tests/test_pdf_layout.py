@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pymupdf
 
+from src import pdf_layout
 from src.pdf_layout import _segments, _split_protected, _tame_caps, plan_page, translate_page
 
 DEVANAGARI_FONT = next(
@@ -141,6 +142,62 @@ class TestColumns(unittest.TestCase):
                 self.assertTrue((a & b).is_empty, f"{wa!r} {a} overlaps {wb!r} {b}")
         # and the left column keeps clear of the right one
         self.assertTrue(all(r.x1 < 322 for _, r in cores if r.x0 < 300))
+
+
+class TestStrictBoxes(unittest.TestCase):
+    """Translations are drawn only inside their original text box."""
+
+    def make_page(self):
+        doc = pymupdf.open()
+        page = doc.new_page(width=595, height=842)
+        for i in range(6):
+            page.insert_text((72, 100 + 14.4 * i), "a short line of English text number %d" % i,
+                             fontname="helv", fontsize=12)
+        page.insert_text((72, 300), "Heading of the next part", fontname="hebo", fontsize=16)
+        return doc
+
+    class Longer(FakeTranslator):
+        def translate_sentences(self, sentences, src_lang, tgt_lang, speed_mode="Fast"):
+            return ["ML " + " ".join([s] * 3) for s in sentences]  # 3x longer
+
+    def test_text_stays_inside_original_boxes(self):
+        doc = self.make_page()
+        page = doc[0]
+        boxes = [u.rect for u in plan_page(page, "English", "Malayalam", False).units]
+        translate_page(page, "English", "Malayalam", self.Longer())
+        for x0, y0, x1, y1, word, *_ in page.get_text("words"):
+            h = y1 - y0
+            core = pymupdf.Rect(x0 + 0.5, y0 + 0.3 * h, x1 - 0.5, y1 - 0.3 * h)
+            self.assertTrue(any(b.contains(core) for b in boxes), f"{word!r} {core} is outside every box")
+
+    def test_failed_block_keeps_original_text(self):
+        doc = self.make_page()
+        real_insert = pdf_layout._insert
+
+        def broken(page, rect, text, *args, **kwargs):
+            if text.startswith("ML "):
+                raise RuntimeError("simulated drawing failure")
+            return real_insert(page, rect, text, *args, **kwargs)
+
+        pdf_layout._insert = broken
+        try:
+            translate_page(doc[0], "English", "Malayalam", self.Longer())
+        finally:
+            pdf_layout._insert = real_insert
+        text = doc[0].get_text()
+        self.assertIn("Heading of the next part", text)
+        self.assertIn("English text number 3", text)
+        self.assertNotIn("ML ", text)
+
+    def test_debug_layout_draws_boxes(self):
+        doc = self.make_page()
+        pdf_layout.DEBUG_LAYOUT = True
+        try:
+            translate_page(doc[0], "English", "Malayalam", FakeTranslator())
+        finally:
+            pdf_layout.DEBUG_LAYOUT = False
+        red = [d for d in doc[0].get_drawings() if d.get("color") == (1.0, 0.0, 0.0)]
+        self.assertGreaterEqual(len(red), 2)
 
 
 if __name__ == "__main__":
