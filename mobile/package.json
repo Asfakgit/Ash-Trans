@@ -1,0 +1,18 @@
+{
+  "name": "ashtrans-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AshTrans Android app (Capacitor shell that loads the AshTrans server web UI)",
+  "scripts": {
+    "icons": "../.venv/bin/python scripts/generate_icons.py",
+    "sync": "cap sync android",
+    "build:debug": "node scripts/build-debug.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/core": "^8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.2"
+  }
+}

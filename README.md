@@ -1,19 +1,24 @@
-# Ash Trans: Free PDF & Image Translator
+# AshTrans: Text & PDF Translator
 
-A free, open-source multilingual translation application supporting **English, Malayalam (മലയാളം), Arabic (العربية), and Hindi (हिन्दी)**.
-Built with **Meta NLLB-200** (`facebook/nllb-200-distilled-600M`), **Tesseract OCR**, **PyMuPDF**, and **Gradio**.
+A free, open-source translator for **English, Malayalam (മലയാളം), Arabic (العربية) and Hindi (हिन्दी)**,
+plus **Manglish** (Malayalam typed in English letters). Everything runs on your own computer.
+Built with **Meta NLLB-200** (`facebook/nllb-200-distilled-600M`, run with CTranslate2 int8),
+**Tesseract OCR**, **PyMuPDF** and **Gradio**. Also available as an **Android app** (see `mobile/`).
 
 ---
 
 ## Features
-- **4 Languages, 12 Translation Directions**: High-quality translation between English, Malayalam, Arabic, and Hindi.
-- **Multimodal Extraction**:
-  - Direct digital text extraction from PDFs.
-  - OCR fallback for scanned PDFs and photos (PNG, JPG, WEBP).
-  - Preprocessing pipeline (grayscale, contrast boost, unsharp masking) tuned for Malayalam & Arabic scripts.
-- **Smart Sentence Chunking**: Punctuation-aware sentence splitting (`.` in English/Malayalam, `।` in Hindi, `؟` in Arabic) for optimal NLLB-200 translation without truncation.
-- **Automatic RTL Text Layout**: Native right-to-left UI direction for Arabic.
-- **Formatted Export**: Instant download as `.txt` or `.pdf` with correct embedded Noto fonts (`NotoSansMalayalam`, `NotoNaskhArabic`, `NotoSansDevanagari`) and Arabic glyph reshaping (`arabic-reshaper` + `python-bidi`).
+- **Text**: translate between any two of the five languages; Arabic is shown right to left.
+- **PDF, same layout as the original**: only the words change. Tables, columns, photos, borders and
+  cell shading stay where they are, and each translation is fitted into its own cell.
+  - Bilingual forms (e.g. "अनुक्रमांक / Roll Number") are translated once, from the source-language copy.
+  - Dates, IDs, phone numbers, URLs, e-mails and fill-in blanks are kept exactly as written.
+  - Scanned pages are read with Tesseract OCR and the text is replaced on top of the scan.
+  - Text that is part of a picture (logos, decorative borders) is not translated.
+- **PDF, simple text**: a clean text-only PDF of the translation.
+- **Split PDF**: extract page ranges into separate files or one merged PDF.
+- **Fast**: translations are cached on disk (repeat text is instant), pages are translated in
+  batches, and a length cap stops the model from looping on odd input.
 
 ---
 
@@ -25,8 +30,8 @@ sudo apt update
 sudo apt install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-mal tesseract-ocr-ara tesseract-ocr-hin
 ```
 
-### 2. Verify Noto Fonts
-Noto fonts ensure PDF export renders Indic and Arabic scripts accurately:
+### 2. Noto Fonts
+Used to draw Malayalam, Hindi and Arabic in translated PDFs:
 ```bash
 sudo apt install -y fonts-noto-core fonts-noto-extra
 ```
@@ -46,22 +51,41 @@ pip install -r requirements.txt
 ```bash
 python3 app.py
 ```
-Open your browser at `http://localhost:7860`.
+Open your browser at `http://localhost:7860`. Other devices on your Wi-Fi (and the Android app)
+can use `http://<this-computer's-IP>:7860`.
+
+### 3. Tests and benchmark
+```bash
+python -m unittest discover -s tests
+python benchmark.py some.pdf --pages 10      # pages per minute on this machine
+```
 
 ---
 
 ## Project Structure
 ```
 Ash Trans/
-├── app.py                 # Gradio Web UI & Event Handling
+├── app.py                 # Gradio web UI: layout and event handling
+├── benchmark.py           # PDF translation speed benchmark
 ├── requirements.txt       # Python dependencies
-├── README.md              # Documentation & Setup Guide
-└── src/
-    ├── __init__.py
-    ├── config.py          # Language codes, font paths, model defaults
-    ├── text_utils.py      # Punctuation-aware sentence splitting & text cleaning
-    ├── translator.py      # Meta NLLB-200 model loader & chunked translation
-    ├── ocr.py             # Tesseract OCR & image enhancement pipeline
-    ├── pdf_processor.py   # PyMuPDF digital reader + scanned page OCR fallback
-    └── exporter.py        # PDF & TXT generation with Noto fonts & RTL reshaping
+├── ui/
+│   ├── styles.css         # Theme: light/dark tokens, mobile-first layout
+│   └── app.js             # Theme toggle, copy, Ctrl+Enter, char counter
+├── assets/
+│   ├── logo_hd.png        # High-res source logo
+│   └── icons/             # Favicons, PWA icons, in-app logos, og-image
+├── fonts/                 # Noto fonts used in translated PDFs
+├── models/                # NLLB-200 600M converted to CTranslate2 int8
+├── src/
+│   ├── config.py          # Languages, model paths, limits
+│   ├── translator.py      # CTranslate2 engine: batching, cache, Manglish hooks
+│   ├── cache.py           # SQLite cache of translated sentences (data/)
+│   ├── text_utils.py      # Sentence splitting, input normalisation, output clean-up
+│   ├── transliteration.py # Manglish <-> Malayalam
+│   ├── pdf_layout.py      # Layout-preserving page translation (cells, bilingual labels, fitting)
+│   ├── pdf_processor.py   # Streams a whole PDF through pdf_layout, page windows, saving
+│   ├── ocr.py             # Tesseract helpers
+│   └── exporter.py        # "Simple text PDF" output with shaped Indic/Arabic text
+├── tests/                 # Unit tests (text utils, PDF layout)
+└── mobile/                # Android app (Capacitor); see mobile/README.md
 ```

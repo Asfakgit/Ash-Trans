@@ -1,90 +1,105 @@
-import os
+import sys
 import tempfile
-from reportlab.lib.pagesizes import letter
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFont
+import logging
+from pathlib import Path
+from typing import Optional
 
-from src.config import LANGUAGES
+logger = logging.getLogger(__name__)
 
-_REGISTERED_FONTS = set()
+BASE_DIR = Path(__file__).resolve().parent.parent
+LOCAL_FONTS_DIR = BASE_DIR / "fonts"
+SYSTEM_FONTS_DIR = Path("/usr/share/fonts/truetype/noto")
 
-def register_font_if_needed(lang_name: str) -> str:
-    """Register custom TTF font for Malayalam, Arabic, or Hindi if available on system."""
-    lang_info = LANGUAGES.get(lang_name, {})
-    font_name = lang_info.get("font_name", "Helvetica")
-    font_path = lang_info.get("font_path")
+FONT_FILENAMES = {
+    "English": "NotoSans-Regular.ttf",
+    "Malayalam": "NotoSansMalayalam-Regular.ttf",
+    "Arabic": "NotoNaskhArabic-Regular.ttf",
+    "Hindi": "NotoSansDevanagari-Regular.ttf",
+    "Manglish": "NotoSans-Regular.ttf",
+}
 
-    if font_path and os.path.exists(font_path) and font_name not in _REGISTERED_FONTS:
-        try:
-            pdfmetrics.registerFont(TTFont(font_name, font_path))
-            _REGISTERED_FONTS.add(font_name)
-        except Exception as e:
-            return "Helvetica"
+FONT_FAMILY_NAMES = {
+    "English": "NotoSans",
+    "Malayalam": "NotoSansMalayalam",
+    "Arabic": "NotoNaskhArabic",
+    "Hindi": "NotoSansDevanagari",
+    "Manglish": "NotoSans",
+}
 
-    return font_name if font_name in _REGISTERED_FONTS else "Helvetica"
+def resolve_font_path(filename: str) -> Optional[str]:
+    """Look for font in local 'fonts' folder first, then in /usr/share/fonts/truetype/noto."""
+    local_path = LOCAL_FONTS_DIR / filename
+    if local_path.is_file():
+        return str(local_path)
 
-def reshape_text_for_rendering(text: str, lang_name: str) -> str:
-    """Apply Arabic text reshaping and bi-directional algorithm for correct RTL rendering."""
-    if lang_name == "Arabic":
-        try:
-            import arabic_reshaper
-            from bidi.algorithm import get_display
+    system_path = SYSTEM_FONTS_DIR / filename
+    if system_path.is_file():
+        return str(system_path)
 
-            reshaped = arabic_reshaper.reshape(text)
-            return get_display(reshaped)
-        except Exception:
-            return text
-    return text
+    return None
 
-def create_translated_pdf(text: str, target_lang: str) -> str:
-    """Generate a clean downloadable PDF containing the translated text."""
-    temp_pdf = tempfile.NamedTemporaryFile(delete=False, suffix=".pdf")
-    temp_pdf.close()
+def create_translated_pdf(text: str, target_lang: str, filename: str = "translation.pdf") -> Optional[str]:
+    """
+    Generate a high-quality PDF containing the translated text using fpdf2 and uharfbuzz.
+    - Enables text shaping for complex Indic/Arabic scripts and RTL rendering
+    - A4 page, 18 mm margins, auto page break, font size 12, line height 8
+    - Noto font per language with NotoSans fallback for English/digits
+    - Saved with given filename (default 'translation.pdf')
+    """
+    if not text or not text.strip():
+        return None
 
-    font_name = register_font_if_needed(target_lang)
-    alignment = 2 if LANGUAGES.get(target_lang, {}).get("direction") == "rtl" else 0  # 2 = Right, 0 = Left
+    try:
+        from fpdf import FPDF
 
-    doc = SimpleDocTemplate(
-        temp_pdf.name,
-        pagesize=letter,
-        rightMargin=40,
-        leftMargin=40,
-        topMargin=40,
-        bottomMargin=40,
-    )
+        pdf = FPDF(orientation="portrait", unit="mm", format="A4")
+        pdf.set_margin(18)
+        pdf.set_auto_page_break(True, margin=18)
+        pdf.set_text_shaping(True)
 
-    styles = getSampleStyleSheet()
-    content_style = ParagraphStyle(
-        "TranslatedContent",
-        parent=styles["Normal"],
-        fontName=font_name,
-        fontSize=12,
-        leading=18,
-        alignment=alignment,
-    )
+        # 1. Resolve primary font for target language
+        primary_filename = FONT_FILENAMES.get(target_lang, "NotoSans-Regular.ttf")
+        primary_font_path = resolve_font_path(primary_filename)
+        primary_font_name = FONT_FAMILY_NAMES.get(target_lang, "NotoSans")
 
-    story = []
-    paragraphs = text.split("\n")
-    for para in paragraphs:
-        para_clean = para.strip()
-        if not para_clean:
-            story.append(Spacer(1, 10))
-            continue
+        if not primary_font_path:
+            raise FileNotFoundError(
+                f"Required font '{primary_filename}' not found in '{LOCAL_FONTS_DIR}' or '{SYSTEM_FONTS_DIR}'."
+            )
 
-        rendered_text = reshape_text_for_rendering(para_clean, target_lang)
-        # Escape XML entities for ReportLab Paragraph
-        safe_text = rendered_text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        story.append(Paragraph(safe_text, content_style))
-        story.append(Spacer(1, 8))
+        pdf.add_font(primary_font_name, "", primary_font_path)
 
-    doc.build(story)
-    return temp_pdf.name
+        # 2. Resolve and register fallback font (NotoSans) for Malayalam, Arabic, and Hindi
+        fallback_path = resolve_font_path("NotoSans-Regular.ttf")
+        if target_lang in ("Malayalam", "Arabic", "Hindi") and fallback_path:
+            pdf.add_font("NotoSans", "", fallback_path)
+            pdf.set_fallback_fonts(["NotoSans"])
 
-def create_translated_txt(text: str) -> str:
-    """Generate a downloadable UTF-8 TXT file with the translation."""
-    temp_txt = tempfile.NamedTemporaryFile(delete=False, suffix=".txt", mode="w", encoding="utf-8")
-    temp_txt.write(text)
-    temp_txt.close()
-    return temp_txt.name
+        pdf.add_page()
+        pdf.set_font(primary_font_name, size=12)
+
+        # Right-align Arabic; left-align others
+        alignment = "R" if target_lang == "Arabic" else "L"
+        line_height = 8
+
+        # Keep paragraph breaks from translated text
+        paragraphs = text.split("\n")
+        for para in paragraphs:
+            para_clean = para.strip()
+            if not para_clean:
+                pdf.ln(line_height / 2)
+            else:
+                pdf.multi_cell(0, line_height, para_clean, align=alignment)
+                pdf.ln(2)
+
+        # Save to temp directory ensuring filename matches requested filename
+        out_dir = Path(tempfile.mkdtemp())
+        out_pdf_path = out_dir / filename
+        pdf.output(str(out_pdf_path))
+
+        return str(out_pdf_path)
+
+    except Exception as e:
+        print(f"\n[ERROR] Failed to generate {filename}: {e}\n", file=sys.stderr)
+        logger.error(f"Failed to generate {filename}: {e}", exc_info=True)
+        return None

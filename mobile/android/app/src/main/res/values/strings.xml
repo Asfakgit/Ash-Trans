@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AshTrans</string>
+    <string name="title_activity_main">AshTrans</string>
+    <string name="package_name">com.ashtrans.app</string>
+    <string name="custom_url_scheme">com.ashtrans.app</string>
+</resources>

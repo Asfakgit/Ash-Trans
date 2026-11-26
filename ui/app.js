@@ -2,6 +2,8 @@
 (function () {
   "use strict";
 
+  document.title = "AshTrans";
+
   var THEME_KEY = "ashtrans-theme";
   var THEME_COLORS = { light: "#f4f7f5", dark: "#060a08" };
   var COPY_TARGETS = {
@@ -188,10 +190,55 @@
     scheduleCount();
   }, true);
 
+  /* ---------------------------------------------------- split range helper */
+  window.removeSplitRange = function (idx) {
+    var el = document.querySelector("#at-remove-range-input textarea, #at-remove-range-input input");
+    if (el) {
+      el.value = idx.toString() + "_" + Date.now();
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  };
+
+  /* Image to PDF: move up / move down / remove buttons on the thumbnails.
+     The id + timestamp makes every click a new value, so Gradio always sees a change. */
+  window.atImgAction = function (action, id) {
+    var el = document.querySelector("#at-img-action-input textarea, #at-img-action-input input");
+    if (el) {
+      el.value = action + ":" + id + ":" + Date.now();
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  };
+
+  /* The image drop zone has no Gradio file_types (so unsupported files reach Python and
+     get a clear message), but the picker should still offer photos first. Gradio
+     recreates its hidden <input type=file>, so set accept right before it opens. */
+  var IMG_ACCEPT = "image/*,.heic,.heif,.HEIC,.HEIF,.tif,.tiff,.webp";
+  document.addEventListener("click", function (event) {
+    var target = event.target;
+    if (!(target instanceof Element)) return;
+    var zone = target.closest("#at-img-upload");
+    if (!zone) return;
+    zone.querySelectorAll("input[type=file]").forEach(function (input) {
+      input.setAttribute("accept", IMG_ACCEPT);
+    });
+  }, true);
+
   document.addEventListener("input", function (event) {
     var target = event.target;
     if (target instanceof Element && target.closest("#at-text-input")) updateCount();
   }, true);
+
+  /* ------------------------------------------- dropdown touch & click fix */
+  document.addEventListener("touchend", function (event) {
+    var target = event.target;
+    if (!(target instanceof Element)) return;
+    var li = target.closest(".option-list li[data-index], .options li[data-index]");
+    if (li) {
+      event.preventDefault();
+      var mdown = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      li.dispatchEvent(mdown);
+    }
+  }, { passive: false });
 
   document.addEventListener("keydown", function (event) {
     if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;

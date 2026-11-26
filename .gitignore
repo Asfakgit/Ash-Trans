@@ -1,1 +1,11 @@
 .venv/
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Runtime data: translation cache, split-PDF and image-to-PDF output
+data/translation_cache.db*
+data/splits/
+data/img2pdf/
+models/

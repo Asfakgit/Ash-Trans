@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<title>AshTrans</title>
+<style>
+  :root {
+    --bg: #f4f7f5;
+    --surface: #ffffff;
+    --border: #dde7e0;
+    --text: #0c1a12;
+    --muted: #5b6b61;
+    --brand: #16a34a;
+    --brand-text: #0f7a37;
+    --brand-soft: rgba(22, 163, 74, 0.1);
+    --danger: #dc2626;
+    --danger-soft: rgba(220, 38, 38, 0.08);
+    --shadow: 0 18px 48px -18px rgba(12, 26, 18, 0.25);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #060a08;
+      --surface: #0d1310;
+      --border: #1f2a24;
+      --text: #e8f1eb;
+      --muted: #93a49a;
+      --brand: #22c55e;
+      --brand-text: #4ade80;
+      --brand-soft: rgba(34, 197, 94, 0.12);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.1);
+      --shadow: 0 18px 48px -18px rgba(0, 0, 0, 0.7);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(60% 40% at 10% 0%, rgba(34, 197, 94, 0.16), transparent 70%),
+      radial-gradient(60% 40% at 100% 100%, rgba(14, 165, 233, 0.14), transparent 70%);
+    color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  }
+  main { width: 100%; max-width: 400px; text-align: center; }
+  .logo { width: 104px; height: 104px; margin: 0 auto 8px; display: block; filter: drop-shadow(0 10px 22px rgba(22, 163, 74, 0.25)); }
+  h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
+  .tagline { margin: 4px 0 24px; color: var(--muted); font-size: 15px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 20px;
+    box-shadow: var(--shadow);
+    text-align: left;
+  }
+  label { display: block; font-size: 13px; font-weight: 700; color: var(--muted); margin: 0 0 6px 2px; }
+  input {
+    width: 100%;
+    height: 50px;
+    padding: 0 14px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 16px;
+    outline: none;
+  }
+  input:focus { border-color: var(--brand); box-shadow: 0 0 0 4px var(--brand-soft); }
+  .hint { margin: 8px 2px 0; font-size: 13px; color: var(--muted); }
+  button {
+    width: 100%;
+    height: 52px;
+    margin-top: 16px;
+    border: 0;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #16a34a, #0e9f6e);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.7; }
+  button.secondary { background: transparent; color: var(--brand-text); border: 1px solid var(--border); margin-top: 10px; }
+  .status { display: none; margin-top: 14px; padding: 12px 14px; border-radius: 12px; font-size: 14px; }
+  .status.error { display: block; background: var(--danger-soft); color: var(--danger); }
+  .status.busy { display: block; background: var(--brand-soft); color: var(--brand-text); }
+  .server { margin: 14px 0 0; font-size: 13px; color: var(--muted); text-align: center; word-break: break-all; }
+  .hidden { display: none !important; }
+  .spinner { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  footer { margin-top: 18px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="logo.png" alt="" />
+  <h1>AshTrans</h1>
+  <p class="tagline">Translate text and PDFs</p>
+
+  <!-- shown when a server is saved and we came back to this screen -->
+  <section class="card hidden" id="home">
+    <button id="open">Open AshTrans</button>
+    <button class="secondary" id="change">Change server</button>
+    <p class="server" id="home-server"></p>
+    <div class="status" id="home-status" role="status"></div>
+  </section>
+
+  <!-- first launch, or changing the server -->
+  <form class="card hidden" id="setup" novalidate>
+    <label for="url">Server address</label>
+    <input id="url" type="url" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false"
+           placeholder="http://192.168.1.10:7860" />
+    <p class="hint">Run AshTrans on your computer, then enter its address. Your phone must be on the same Wi-Fi.</p>
+    <button id="connect" type="submit">Connect</button>
+    <div class="status" id="setup-status" role="status"></div>
+  </form>
+
+  <footer>Translations run on your AshTrans server.</footer>
+</main>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  "use strict";
+  var KEY = "ashtrans.server";
+  var OPENED = "ashtrans.opened";
+  var $ = function (id) { return document.getElementById(id); };
+
+  function load(key, store) { try { return (store || localStorage).getItem(key); } catch (e) { return null; } }
+  function save(key, value, store) { try { (store || localStorage).setItem(key, value); } catch (e) {} }
+
+  function normalise(raw) {
+    var url = (raw || "").trim();
+    if (!url) return "";
+    if (!/^https?:\/\//i.test(url)) url = "http://" + url;
+    return url.replace(/\/+$/, "");
+  }
+
+  // The server sends no CORS headers, so use an opaque request: it resolves when the
+  // server answers and rejects when it cannot be reached.
+  function reachable(url) {
+    var controller = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (controller) controller.abort(); }, 7000);
+    return fetch(url + "/config", { mode: "no-cors", cache: "no-store", signal: controller && controller.signal })
+      .then(function () { clearTimeout(timer); return true; },
+            function () { clearTimeout(timer); return false; });
+  }
+
+  function setStatus(el, kind, html) {
+    el.className = "status " + (kind || "");
+    el.innerHTML = html || "";
+  }
+
+  function show(view) {
+    $("home").classList.toggle("hidden", view !== "home");
+    $("setup").classList.toggle("hidden", view !== "setup");
+  }
+
+  function open(url, statusEl, button) {
+    button.disabled = true;
+    setStatus(statusEl, "busy", '<span class="spinner"></span>Connecting to ' + url.replace(/</g, "&lt;") + "…");
+    reachable(url).then(function (ok) {
+      button.disabled = false;
+      if (!ok) {
+        setStatus(statusEl, "error",
+          "Can't reach the server. Check that AshTrans is running, the address is right, and your phone is on the same Wi-Fi.");
+        return;
+      }
+      save(KEY, url);
+      save(OPENED, "1", sessionStorage);
+      // keep this screen in history: Back from AshTrans returns here to change server
+      window.location.href = url + "/";
+    });
+  }
+
+  var saved = normalise(load(KEY)) || normalise(window.ASHTRANS_DEFAULT_SERVER);
+  var params = new URLSearchParams(window.location.search);
+  var cameBack = load(OPENED, sessionStorage) === "1" || params.has("offline");
+
+  $("url").value = saved;
+  $("home-server").textContent = saved;
+
+  $("setup").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var url = normalise($("url").value);
+    if (!url) {
+      setStatus($("setup-status"), "error", "Enter the address shown when you start AshTrans, for example http://192.168.1.10:7860");
+      return;
+    }
+    $("url").value = url;
+    open(url, $("setup-status"), $("connect"));
+  });
+  $("open").addEventListener("click", function () { open(saved, $("home-status"), $("open")); });
+  $("change").addEventListener("click", function () { show("setup"); $("url").focus(); });
+
+  if (!saved) {
+    show("setup");
+  } else if (cameBack) {
+    show("home");
+    if (params.has("offline")) {
+      setStatus($("home-status"), "error", "Lost connection to the server. Make sure AshTrans is still running, then try again.");
+    }
+  } else {
+    show("home");
+    open(saved, $("home-status"), $("open"));  // normal launch: go straight in
+  }
+})();
+</script>
+</body>
+</html>

@@ -52,6 +52,9 @@
   --at-i-scan: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8h8M7 12h10M7 16h6'/%3E%3C/svg%3E");
   --at-i-shield: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E");
   --at-i-upload: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 2v6h6M12 18v-6M9 15l3-3 3 3'/%3E%3C/svg%3E");
+  --at-i-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='2'/%3E%3Ccircle cx='9' cy='9' r='2'/%3E%3Cpath d='m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21'/%3E%3C/svg%3E");
+  --at-i-split: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='6' r='3'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cpath d='M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12'/%3E%3C/svg%3E");
+  --at-i-phone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='6' y='2' width='12' height='20' rx='2.5'/%3E%3Cpath d='M11 18h2'/%3E%3C/svg%3E");
 }
 
 .dark {
@@ -139,6 +142,10 @@ gradio-app > .gradio-container,
   padding: 0 clamp(12px, 5vw - 8px, 24px) max(28px, env(safe-area-inset-bottom)) !important;
   font-family: var(--at-font) !important;
   color: var(--at-text);
+  /* Gradio sets overflow:hidden here, which breaks position:sticky for the
+     header and the mobile Translate button. clip still prevents sideways scroll. */
+  overflow: visible !important;
+  overflow-x: clip !important;
 }
 
 .gradio-container .main,
@@ -162,8 +169,7 @@ gradio-app > .gradio-container,
 
 /* ---------- Header -------------------------------------------------------- */
 .at-header-wrap {
-  position: sticky !important;
-  top: 0;
+  position: static !important;
   z-index: 50;
   padding-top: max(12px, env(safe-area-inset-top)) !important;
 }
@@ -264,124 +270,8 @@ gradio-app > .gradio-container,
 .dark .at-icon-sun { opacity: 1; transform: none; }
 .dark .at-icon-moon { opacity: 0; transform: rotate(90deg) scale(0.5); }
 
-/* ---------- Hero ---------------------------------------------------------- */
-.at-hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  padding: 40px 8px 30px;
-  text-align: center;
-}
-
-.at-hero-art {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 116px;
-  height: 116px;
-}
-
-.at-hero-art img {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  filter: drop-shadow(0 18px 28px rgba(16, 110, 60, 0.22));
-  animation: at-float 6s ease-in-out infinite;
-}
-
-.at-hero-glow {
-  position: absolute;
-  inset: -28%;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 35% 35%, var(--at-blob-1), transparent 62%),
-    radial-gradient(circle at 70% 70%, var(--at-blob-2), transparent 60%);
-  filter: blur(6px);
-}
-
-.at-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--at-surface);
-  border: 1px solid var(--at-border);
-  box-shadow: var(--at-shadow-sm);
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--at-text-2);
-}
-
-.at-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--at-brand);
-  box-shadow: 0 0 0 4px var(--at-brand-soft);
-}
-
-.at-hero h1 {
-  margin: 16px 0 12px;
-  font-size: clamp(30px, 4.6vw, 50px);
-  font-weight: 800;
-  line-height: 1.08;
-  letter-spacing: -0.035em;
-  color: var(--at-text);
-}
-
 /* Longhands only: Gradio re-serialises this CSS, and Chrome drops a
    `background: var(...)` shorthand that is mixed with longhands. */
-.at-grad {
-  display: inline-block;
-  background-image: var(--at-grad);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  padding-bottom: 0.06em;
-}
-
-.at-hero p {
-  max-width: 560px;
-  margin: 0 auto;
-  font-size: clamp(15px, 1.6vw, 17px);
-  line-height: 1.6;
-  color: var(--at-text-2);
-}
-
-.at-lang-pills {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 20px;
-}
-
-.at-lang-pill {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: var(--at-surface);
-  border: 1px solid var(--at-border);
-  box-shadow: var(--at-shadow-sm);
-  font-size: 14px;
-  line-height: 1.4;
-}
-
-.at-lang-pill b {
-  font-weight: 600;
-  color: var(--at-text);
-}
-
-.at-lang-pill small {
-  font-size: 12px;
-  color: var(--at-muted);
-}
 
 /* ---------- Workspace card ------------------------------------------------ */
 .at-workspace {
@@ -456,6 +346,7 @@ gradio-app > .gradio-container,
 #at-mode label span {
   margin: 0 !important;
   color: inherit !important;
+  white-space: nowrap;
 }
 
 #at-mode label::before {
@@ -471,6 +362,18 @@ gradio-app > .gradio-container,
 #at-mode label[data-testid="PDF-radio-label"]::before {
   -webkit-mask-image: var(--at-i-file);
   mask-image: var(--at-i-file);
+}
+
+#at-mode label[data-testid="Split PDF-radio-label"]::before,
+#at-mode label:has(input[value="Split PDF"])::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='6' r='3'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cline x1='20' y1='4' x2='8.12' y2='15.88'/%3E%3Cline x1='14.47' y1='14.48' x2='20' y2='20'/%3E%3Cline x1='8.12' y1='8.12' x2='12' y2='12'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='6' r='3'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cline x1='20' y1='4' x2='8.12' y2='15.88'/%3E%3Cline x1='14.47' y1='14.48' x2='20' y2='20'/%3E%3Cline x1='8.12' y1='8.12' x2='12' y2='12'/%3E%3C/svg%3E");
+}
+
+#at-mode label[data-testid="Image to PDF-radio-label"]::before,
+#at-mode label:has(input[value="Image to PDF"])::before {
+  -webkit-mask-image: var(--at-i-image);
+  mask-image: var(--at-i-image);
 }
 
 #at-mode label.selected,
@@ -490,15 +393,25 @@ gradio-app > .gradio-container,
   flex-wrap: nowrap !important;
   align-items: flex-end !important;
   gap: 10px !important;
+  overflow: visible !important;
+  position: relative;
+  z-index: 50;
 }
 
 .at-langbar > .form {
   flex: 1 1 0 !important;
   min-width: 0 !important;
+  overflow: visible !important;
 }
 
 .at-lang-select {
   padding: 0 !important;
+  overflow: visible !important;
+  position: relative;
+}
+
+.at-lang-select .container {
+  overflow: visible !important;
 }
 
 .at-lang-select .container > span[data-testid="block-info"] {
@@ -512,13 +425,15 @@ gradio-app > .gradio-container,
 }
 
 .at-lang-select .container > .wrap {
+  position: relative;
   min-height: 50px;
-  padding: 0 38px 0 16px !important;
+  padding: 0 !important; /* the input carries the padding, so the menu lines up with the field */
   border-radius: 14px !important;
   background: var(--at-surface-2) !important;
   border: 1px solid var(--at-border-strong) !important;
   box-shadow: none !important;
   cursor: pointer;
+  overflow: visible !important;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -531,10 +446,21 @@ gradio-app > .gradio-container,
   box-shadow: var(--at-ring) !important;
 }
 
+/* The readonly input is what opens the menu, so it must cover the whole field:
+   otherwise taps on the arrow, the padding or above/below the text do nothing. */
 .at-lang-select input {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 38px 0 16px !important;
+  border-radius: inherit;
+  background: transparent !important;
   font-size: 16px !important;
   font-weight: 600 !important;
   color: var(--at-text) !important;
+  text-overflow: ellipsis;
   caret-color: transparent;
   cursor: pointer !important;
 }
@@ -554,25 +480,32 @@ gradio-app > .gradio-container,
 }
 
 .at-lang-select .secondary-wrap {
+  position: static !important;
   min-width: 0;
 }
 
-.at-lang-select .icon-wrap {
+.at-lang-select .icon-wrap,
+.at-lang-select .icon-wrap svg {
   right: 12px !important;
   color: var(--at-muted) !important;
+  pointer-events: none !important;
 }
 
 /* Dropdown menu */
-.options:has(> .option-list) {
+.options:has(> .option-list),
+.options {
+  min-width: 0 !important; /* same width as the field, never wider than the screen */
   margin-top: 6px;
   padding: 6px !important;
   border-radius: 14px !important;
   border: 1px solid var(--at-border-strong) !important;
   background: var(--at-surface) !important;
   box-shadow: var(--at-shadow-lg) !important;
+  z-index: 1000 !important;
 }
 
-.option-list li.item {
+.option-list li.item,
+.options li {
   margin: 0 !important;
   padding: 11px 12px !important;
   border-radius: 10px !important;
@@ -580,14 +513,26 @@ gradio-app > .gradio-container,
   font-size: 15px !important;
   font-weight: 500;
   color: var(--at-text) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer !important;
+}
+
+/* Guarantee clicking any text or icon inside the option targets the <li> so data-index is read */
+.option-list li.item *,
+.options li * {
+  pointer-events: none !important;
 }
 
 .option-list li.item:hover,
-.option-list li.item.active {
+.option-list li.item.active,
+.options li:hover {
   background: var(--at-surface-3) !important;
 }
 
-.option-list li.item.selected {
+.option-list li.item.selected,
+.options li.selected {
   background: var(--at-brand-soft) !important;
   color: var(--at-brand-text) !important;
   font-weight: 600;
@@ -745,6 +690,40 @@ gradio-app > .gradio-container,
   font-family: "Noto Sans Arabic", var(--at-font-read) !important;
   font-size: 19px !important;
   line-height: 1.8 !important;
+}
+
+/* PDF translation preview: keep Indic glyphs on a consistent baseline and
+   preserve the natural left-to-right paragraph flow when the column scrolls. */
+#at-pdf-output textarea {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-height: 300px !important;
+  padding: 10px 12px 14px !important;
+  border: 1px solid var(--at-border) !important;
+  border-radius: 12px !important;
+  background: color-mix(in srgb, var(--at-surface) 82%, transparent) !important;
+  box-shadow: inset 0 1px 2px rgba(16, 24, 40, 0.035) !important;
+  font-family: "Noto Sans Malayalam", "Noto Sans", system-ui, sans-serif !important;
+  font-size: 16px !important;
+  font-weight: 400 !important;
+  line-height: 1.9 !important;
+  letter-spacing: 0 !important;
+  text-align: left !important;
+  direction: ltr !important;
+  word-spacing: normal !important;
+  overflow-wrap: anywhere;
+  scrollbar-gutter: stable;
+}
+
+#at-pdf-output textarea::-webkit-scrollbar {
+  width: 8px;
+}
+
+#at-pdf-output textarea::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--at-muted) 48%, transparent);
+  background-clip: padding-box;
 }
 
 .at-pane label.container,
@@ -1077,35 +1056,16 @@ gradio-app > .gradio-container,
   color: var(--at-text) !important;
 }
 
-.at-upload-hint {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  padding-top: 8px;
-  font-size: 12.5px;
-  color: var(--at-muted);
-}
-
-.at-upload-hint span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.at-upload-hint i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--at-brand);
-}
-
 /* Download */
-.gradio-container #at-download {
+.gradio-container #at-download,
+.gradio-container .at-download-btn {
   align-self: flex-start;
   display: inline-flex !important;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   width: auto !important;
+  min-width: 140px;
   height: 42px;
   margin-top: 6px;
   padding: 0 16px !important;
@@ -1116,9 +1076,18 @@ gradio-app > .gradio-container,
   color: var(--at-brand-text) !important;
   font-size: 14px !important;
   font-weight: 600 !important;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
 }
 
-.gradio-container #at-download::before {
+.gradio-container .at-download-btn:hover {
+  background: var(--at-surface-2) !important;
+  border-color: var(--at-brand) !important;
+  transform: translateY(-1px);
+}
+
+.gradio-container #at-download::before,
+.gradio-container .at-download-btn::before {
   content: "";
   width: 17px;
   height: 17px;
@@ -1127,8 +1096,29 @@ gradio-app > .gradio-container,
   mask: var(--at-i-download) center / contain no-repeat;
 }
 
-.gradio-container #at-download img {
+.gradio-container #at-download img,
+.gradio-container .at-download-btn img {
   display: none;
+}
+
+.at-multi-download-note {
+  font-size: 13px;
+  color: #0369a1;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  border-radius: 8px;
+  padding: 8px 14px;
+  margin: 10px 0 6px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  animation: at-fade-in 0.2s ease-out;
+}
+
+:root[class~="dark"] .at-multi-download-note {
+  color: #7dd3fc;
+  background: rgba(14, 165, 233, 0.12);
+  border-color: rgba(14, 165, 233, 0.25);
 }
 
 /* ---------- Primary action ------------------------------------------------ */
@@ -1246,78 +1236,164 @@ gradio-app > .gradio-container,
 }
 
 /* ---------- Features + footer -------------------------------------------- */
+/* Small, dense tiles: one icon, a short title and one short line each. */
 .at-features {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 30px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
 }
 
 .at-feature {
-  padding: 20px;
-  border-radius: 20px;
-  background: var(--at-glass);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--at-surface);
   border: 1px solid var(--at-border);
+  box-shadow: var(--at-shadow-sm);
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+/* thin brand gradient along the left edge */
+.at-feature::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2.5px;
+  background-image: var(--at-grad);
+  opacity: 0.85;
+}
+
+.at-feature:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--at-brand) 35%, var(--at-border));
+  box-shadow: var(--at-shadow-md);
+}
+
+.at-feature-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
 }
 
 .at-feature h3 {
-  margin: 14px 0 6px;
-  font-size: 15.5px;
+  margin: 0;
+  font-size: 12.5px;
   font-weight: 700;
+  line-height: 1.25;
   letter-spacing: -0.01em;
   color: var(--at-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .at-feature p {
   margin: 0;
-  font-size: 13.5px;
-  line-height: 1.55;
+  font-size: 11px;
+  line-height: 1.35;
   color: var(--at-muted);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .at-feature-icon {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   background: var(--at-brand-soft);
   color: var(--at-brand-text);
 }
 
 .at-feature-icon::before {
   content: "";
-  width: 21px;
-  height: 21px;
+  width: 15px;
+  height: 15px;
   background: currentColor;
   -webkit-mask: var(--at-i-langs) center / contain no-repeat;
   mask: var(--at-i-langs) center / contain no-repeat;
 }
 
-.at-fi-ocr { background: rgba(14, 165, 233, 0.12); color: var(--at-accent); }
-.at-fi-ocr::before { -webkit-mask-image: var(--at-i-scan); mask-image: var(--at-i-scan); }
-.at-fi-open::before { -webkit-mask-image: var(--at-i-shield); mask-image: var(--at-i-shield); }
+.at-fi-text::before { -webkit-mask-image: var(--at-i-text); mask-image: var(--at-i-text); }
+.at-fi-layout { background: rgba(14, 165, 233, 0.12); color: var(--at-accent); }
+.at-fi-layout::before { -webkit-mask-image: var(--at-i-file); mask-image: var(--at-i-file); }
+.at-fi-scan { background: rgba(245, 158, 11, 0.14); color: #b45309; }
+.dark .at-fi-scan { color: #fbbf24; }
+.at-fi-scan::before { -webkit-mask-image: var(--at-i-scan); mask-image: var(--at-i-scan); }
+.at-fi-split { background: rgba(236, 72, 153, 0.12); color: #be185d; }
+.dark .at-fi-split { color: #f472b6; }
+.at-fi-split::before { -webkit-mask-image: var(--at-i-split); mask-image: var(--at-i-split); }
+.at-fi-image { background: rgba(20, 184, 166, 0.13); color: #0f766e; }
+.dark .at-fi-image { color: #2dd4bf; }
+.at-fi-image::before { -webkit-mask-image: var(--at-i-image); mask-image: var(--at-i-image); }
+.at-fi-private { background: rgba(139, 92, 246, 0.12); color: #7c3aed; }
+.dark .at-fi-private { color: #a78bfa; }
+.at-fi-private::before { -webkit-mask-image: var(--at-i-shield); mask-image: var(--at-i-shield); }
+.at-fi-phone { background: rgba(99, 102, 241, 0.12); color: #4f46e5; }
+.dark .at-fi-phone { color: #a5b4fc; }
+.at-fi-phone::before { -webkit-mask-image: var(--at-i-phone); mask-image: var(--at-i-phone); }
+
+/* the five languages, each in its own script, as one short line */
+.at-feature-langs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--at-muted);
+}
 
 .at-footer {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 32px 0 6px;
-  font-size: 12.5px;
-  color: var(--at-muted);
+  gap: 2px;
+  margin-top: 18px;
+  padding: 14px 0 4px;
+  border-top: 1px solid var(--at-border);
   text-align: center;
 }
 
-.at-footer img {
-  width: 24px;
-  height: 24px;
+.at-footer-brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.at-footer-brand img {
+  width: 20px;
+  height: 20px;
   object-fit: contain;
 }
 
-.at-footer b {
-  font-weight: 700;
-  color: var(--at-text-2);
+.at-footer-brand b {
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--at-text);
+}
+
+.at-footer p {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--at-muted);
+}
+
+.at-footer .at-footer-meta {
+  font-size: 10.5px;
+  opacity: 0.8;
 }
 
 /* ---------- Toast --------------------------------------------------------- */
@@ -1368,17 +1444,11 @@ gradio-app > .gradio-container,
 }
 
 /* ---------- Animations ---------------------------------------------------- */
-@keyframes at-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
-}
-
 @keyframes at-spin {
   to { transform: rotate(360deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .at-hero-art img,
   .at-cta:disabled::after { animation: none !important; }
   * { transition: none !important; }
 }
@@ -1391,23 +1461,18 @@ gradio-app > .gradio-container,
 /* ---------- Tablet -------------------------------------------------------- */
 @media (max-width: 900px) {
   .at-features {
-    grid-template-columns: 1fr;
-    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
   }
 
   .at-feature {
-    display: grid;
-    grid-template-columns: 42px 1fr;
-    column-gap: 14px;
-    padding: 16px;
+    gap: 8px;
+    padding: 7px 8px;
   }
 
   .at-feature-icon {
-    grid-row: span 2;
-  }
-
-  .at-feature h3 {
-    margin: 0 0 4px;
+    width: 26px;
+    height: 26px;
   }
 }
 
@@ -1435,38 +1500,21 @@ gradio-app > .gradio-container,
     height: 40px;
   }
 
-  .at-hero {
-    gap: 12px;
-    padding: 24px 2px 20px;
-  }
+  
 
-  .at-hero-art {
-    width: 76px;
-    height: 76px;
-  }
+  
 
-  .at-eyebrow { font-size: 12px; }
+  
 
-  .at-hero h1 {
-    margin: 12px 0 8px;
-    font-size: 29px;
-  }
+  
 
-  .at-hero p {
-    font-size: 14.5px;
-  }
+  
 
-  .at-lang-pills {
-    gap: 6px;
-    margin-top: 14px;
-  }
+  
 
-  .at-lang-pill {
-    padding: 6px 12px;
-    font-size: 13.5px;
-  }
+  
 
-  .at-lang-pill small { display: none; }
+  
 
   .at-workspace {
     gap: 12px !important;
@@ -1484,13 +1532,24 @@ gradio-app > .gradio-container,
     flex: 1 1 0;
     min-width: 0;
     height: 42px;
+    gap: 6px;
+    padding: 0 8px !important;
+    font-size: 14px !important;
+  }
+
+  #at-mode label::before {
+    width: 16px;
+    height: 16px;
   }
 
   .at-langbar { gap: 8px !important; }
 
   .at-lang-select .container > .wrap {
     min-height: 48px;
-    padding: 0 32px 0 14px !important;
+  }
+
+  .at-lang-select input {
+    padding: 0 30px 0 14px !important;
   }
 
   .at-lang-select .icon-wrap {
@@ -1545,6 +1604,736 @@ gradio-app > .gradio-container,
 
 @media (max-width: 380px) {
   .at-brand-tag { display: none; }
-  .at-hero h1 { font-size: 26px; }
-  #at-mode label { padding: 0 10px !important; }
+  
+  #at-mode label { padding: 0 6px !important; }
+  #at-mode label::before { display: none; }
+}
+
+/* Streaming PDF Progress & Stop Button */
+.at-pdf-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 6px 14px;
+  border-radius: 20px;
+  background: var(--at-surface-3);
+  color: var(--at-brand-text);
+  border: 1px solid var(--at-border);
+  margin-top: 4px;
+}
+
+.at-stop-btn {
+  background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 20px -6px rgba(220, 38, 38, 0.45) !important;
+}
+
+.at-stop-btn:hover {
+  filter: brightness(1.08);
+}
+
+/* PDF options: one quiet collapsible row under the drop zone */
+#at-pdf-options {
+  margin-top: 12px !important;
+  padding: 0 !important;
+  border: 1px solid var(--at-border) !important;
+  border-radius: 14px !important;
+  background: var(--at-surface) !important;
+  box-shadow: none !important;
+  overflow: hidden;
+}
+
+#at-pdf-options > button.label-wrap {
+  margin: 0 !important;
+  padding: 12px 14px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: var(--at-text-2) !important;
+}
+
+#at-pdf-options > button.label-wrap:hover {
+  color: var(--at-text) !important;
+}
+
+#at-pdf-options .form,
+#at-pdf-options .block {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+#at-pdf-options .form {
+  gap: 6px !important;
+  padding: 0 4px 6px !important;
+}
+
+/* Split PDF pane styling */
+.at-split-num-row {
+  display: flex !important;
+  align-items: flex-end !important;
+  gap: 8px !important;
+  margin-top: 10px !important;
+}
+
+.at-split-num-row .block {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+}
+
+.at-split-num-row input {
+  border: 1px solid var(--at-border) !important;
+  border-radius: 10px !important;
+  padding: 8px 12px !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  color: var(--at-text) !important;
+  background: var(--at-surface) !important;
+}
+
+.at-split-num-row input:focus {
+  border-color: var(--at-brand) !important;
+  box-shadow: 0 0 0 3px var(--at-brand-soft) !important;
+}
+
+#at-add-range-btn {
+  height: 42px !important;
+  padding: 0 16px !important;
+  border-radius: 10px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  background: var(--at-surface-3) !important;
+  border: 1px solid var(--at-border) !important;
+  color: var(--at-text) !important;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+#at-add-range-btn:hover {
+  border-color: var(--at-brand) !important;
+  color: var(--at-brand) !important;
+}
+
+.at-split-text-row {
+  display: flex !important;
+  align-items: flex-end !important;
+  gap: 8px !important;
+  margin-top: 8px !important;
+}
+
+.at-split-text-row > .block {
+  flex: 1 1 0 !important;
+}
+
+#at-add-text-ranges-btn {
+  height: 42px !important;
+  padding: 0 14px !important;
+  border-radius: 10px !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  background: var(--at-surface-3) !important;
+  border: 1px solid var(--at-border) !important;
+  color: var(--at-text) !important;
+  cursor: pointer;
+}
+
+#at-add-text-ranges-btn:hover {
+  border-color: var(--at-brand) !important;
+  color: var(--at-brand) !important;
+}
+
+#at-split-ranges input,
+#at-split-ranges textarea {
+  border: 1px solid var(--at-border) !important;
+  border-radius: 10px !important;
+  padding: 8px 12px !important;
+  font-size: 15px !important;
+  color: var(--at-text) !important;
+  background: var(--at-surface) !important;
+}
+
+#at-split-ranges input:focus,
+#at-split-ranges textarea:focus {
+  border-color: var(--at-brand) !important;
+  box-shadow: 0 0 0 3px var(--at-brand-soft) !important;
+}
+
+#at-split-file-info {
+  margin-top: 10px;
+}
+
+/* Range Chips List */
+.at-ranges-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 0;
+  min-height: 44px;
+}
+
+.at-range-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  background: var(--at-surface-3);
+  border: 1px solid var(--at-border);
+  color: var(--at-text);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.at-range-badge-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(120, 120, 120, 0.2);
+  color: var(--at-muted);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.at-range-badge-remove:hover {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+.at-empty-ranges {
+  color: var(--at-muted);
+  font-size: 13px;
+  font-style: italic;
+  padding: 12px 4px;
+}
+
+/* Split results action bar */
+.at-split-action-bar {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 12px !important;
+  margin-top: 14px !important;
+  margin-bottom: 8px !important;
+}
+
+/* Responsive Results Card Grid */
+.at-split-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+  width: 100%;
+  margin-top: 12px;
+}
+
+@media (max-width: 640px) {
+  .at-split-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.at-split-card {
+  background: var(--at-surface-2);
+  border: 1px solid var(--at-border);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.at-split-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--at-brand);
+  box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.12);
+}
+
+.at-split-card-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1.35;
+  background: #ffffff;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--at-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.at-split-card-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.at-split-card-badge {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  letter-spacing: 0.02em;
+}
+
+.at-split-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 auto;
+}
+
+.at-split-card-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--at-text);
+  margin: 0;
+  line-height: 1.3;
+}
+
+.at-split-card-meta {
+  font-size: 12px;
+  color: var(--at-muted);
+  margin: 0 0 6px 0;
+  word-break: break-all;
+}
+
+.at-split-card-dl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--at-surface-3);
+  border: 1px solid var(--at-border);
+  color: var(--at-text);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  margin-top: auto;
+}
+
+.at-split-card-dl-btn:hover {
+  background: var(--at-brand);
+  color: #ffffff;
+  border-color: var(--at-brand);
+}
+
+.at-split-card-dl-btn svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+/* Manglish transliteration note */
+.at-manglish-note {
+  font-size: 13px;
+  color: var(--at-muted);
+  padding: 6px 14px;
+  margin-top: 6px;
+  margin-bottom: 2px;
+  background: var(--at-surface);
+  border: 1px dashed var(--at-border);
+  border-radius: 8px;
+  display: inline-block;
+}
+
+/* ---------- Mode selector: four modes ------------------------------------- */
+/* Phones: a 2 x 2 grid of separate tiles, so each mode reads as its own button. */
+@media (max-width: 560px) {
+  #at-mode > .wrap:not([data-testid="status-tracker"]) {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px !important;
+    padding: 6px;
+    border-radius: 16px;
+  }
+
+  #at-mode label {
+    height: 44px;
+    gap: 7px;
+    padding: 0 8px !important;
+    border-radius: 11px !important;
+    background: var(--at-surface) !important;
+    border: 1px solid var(--at-border) !important;
+    box-shadow: var(--at-shadow-sm) !important;
+    color: var(--at-text-2) !important;
+  }
+
+  #at-mode label::before {
+    display: block;
+    width: 16px;
+    height: 16px;
+    background: var(--at-muted);
+  }
+
+  #at-mode label.selected,
+  #at-mode label:has(input:checked) {
+    background: var(--at-brand-soft) !important;
+    border-color: color-mix(in srgb, var(--at-brand) 55%, transparent) !important;
+    color: var(--at-brand-text) !important;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--at-brand) 25%, transparent),
+      0 4px 12px -6px rgba(22, 163, 74, 0.45) !important;
+  }
+
+  #at-mode label.selected::before,
+  #at-mode label:has(input:checked)::before {
+    background: var(--at-brand);
+  }
+}
+
+/* ---------- Image to PDF --------------------------------------------------- */
+.at-img-hint {
+  margin: 2px 2px 4px;
+  font-size: 11.5px;
+  color: var(--at-muted);
+}
+
+.at-img-count {
+  margin: 2px 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--at-text-2);
+}
+
+.at-img-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  max-height: 520px;
+  overflow-y: auto;
+  padding: 2px 2px 4px;
+}
+
+.at-img-thumb {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--at-surface);
+  border: 1px solid var(--at-border);
+  box-shadow: var(--at-shadow-sm);
+  transition: border-color 0.15s ease;
+  animation: at-fade-in 0.2s ease-out;
+}
+
+.at-img-thumb:hover {
+  border-color: color-mix(in srgb, var(--at-brand) 40%, var(--at-border));
+}
+
+.at-img-thumb-pic {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--at-surface-3);
+}
+
+.at-img-thumb-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.at-img-thumb-num {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--at-brand);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.at-img-thumb-pages {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.at-img-thumb-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.62);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.at-img-thumb-remove:hover {
+  background: #ef4444;
+}
+
+.at-img-thumb-name {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--at-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 1px;
+}
+
+.at-img-thumb-moves {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.at-img-thumb-moves button {
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid var(--at-border);
+  background: var(--at-surface-2);
+  color: var(--at-text);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.at-img-thumb-moves button:hover:not([disabled]) {
+  background: var(--at-brand);
+  border-color: var(--at-brand);
+  color: #ffffff;
+}
+
+.at-img-thumb-moves button[disabled] {
+  opacity: 0.35;
+  cursor: default;
+}
+
+#at-img-status:not(:empty),
+#at-img-download-note:not(:empty) {
+  margin-top: 6px;
+}
+
+@media (max-width: 640px) {
+  .at-img-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-height: 440px;
+  }
+}
+
+@keyframes at-fade-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Helper inputs that only carry data between the page and Python. They must stay in
+   the DOM (visible="hidden") but never show, even after a mode switch re-renders them. */
+#at-img-action-input,
+#at-img-files-json,
+#at-remove-range-input,
+#at-split-files-json {
+  display: none !important;
+}
+
+/* Image to PDF panes: each only as tall as its content (no stretched empty space) */
+.at-img-panes {
+  align-items: flex-start !important;
+}
+
+.at-img-panes > .at-pane {
+  align-self: flex-start !important;
+}
+
+#at-img-upload {
+  flex: none !important;
+}
+
+/* thumbnail buttons: win over Gradio's global button styles */
+.gradio-container .at-img-thumb button {
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}
+
+.gradio-container .at-img-thumb .at-img-thumb-remove {
+  width: 20px !important;
+  height: 20px !important;
+  border-radius: 50% !important;
+}
+
+/* ---------- Compact result cards (Split PDF + Image to PDF) ---------------- */
+.at-split-grid {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.at-split-card {
+  padding: 8px;
+  gap: 7px;
+  border-radius: 12px;
+}
+
+.at-split-card-thumb {
+  aspect-ratio: 1 / 1.2;
+  border-radius: 7px;
+}
+
+.at-split-card-body {
+  gap: 2px;
+}
+
+.at-split-card-title {
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.at-split-card-meta {
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+
+.at-split-card-dl-btn {
+  height: 30px;
+  font-size: 12px;
+  border-radius: 7px;
+}
+
+.at-split-card-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+}
+
+@media (max-width: 640px) {
+  .at-split-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
+/* Image to PDF: empty state = three simple steps */
+.at-img-empty {
+  display: grid;
+  place-items: center;
+  min-height: 120px;
+  padding: 14px 6px;
+}
+
+.at-img-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 8px;
+}
+
+.at-img-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 6px 6px;
+  border-radius: 999px;
+  background: var(--at-surface);
+  border: 1px solid var(--at-border);
+  box-shadow: var(--at-shadow-sm);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--at-text-2);
+  white-space: nowrap;
+}
+
+.at-img-step b {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--at-brand-soft);
+  color: var(--at-brand-text);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.at-img-step-arrow {
+  color: var(--at-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .at-img-step-arrow { display: none; }
+  .at-img-empty { min-height: 90px; }
+}
+
+/* ---------- PDF mode: compact height --------------------------------------- */
+/* Each pane is only as tall as its content: the Document pane no longer stretches
+   to the Translation pane (no empty file box, no tall empty Options box). */
+.at-pdf-panes {
+  align-items: flex-start !important;
+}
+
+.at-pdf-panes > .at-pane {
+  align-self: flex-start !important;
+}
+
+#at-pdf-upload,
+#at-pdf-options {
+  flex: none !important;
+}
+
+#at-pdf-upload .upload-container {
+  min-height: 170px;
+}
+
+#at-pdf-output textarea {
+  min-height: 240px !important;
+}
+
+/* "only as tall as its content" must never shrink the width: on phones the panes
+   stack in a column, where flex-start would also narrow them. */
+.at-pdf-panes > .at-pane,
+.at-img-panes > .at-pane {
+  width: 100% !important;
 }

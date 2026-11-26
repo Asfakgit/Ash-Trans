@@ -1,0 +1,16 @@
+{
+  "appId": "com.ashtrans.app",
+  "appName": "AshTrans",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "localhost",
+    "cleartext": true,
+    "allowNavigation": ["*"],
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#f4f7f5"
+  }
+}
