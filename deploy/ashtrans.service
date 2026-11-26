@@ -1,0 +1,15 @@
+[Unit]
+Description=Ash Trans translator (http://localhost:7860)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/ashfak/ASH/Ash Trans
+Environment="VIRTUAL_ENV=/home/ashfak/ASH/Ash Trans/.venv"
+Environment=PYTHONUNBUFFERED=1
+ExecStart="/home/ashfak/ASH/Ash Trans/.venv/bin/python" app.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

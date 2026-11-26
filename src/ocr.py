@@ -8,9 +8,34 @@ logger = logging.getLogger(__name__)
 # Enforce 1 thread per Tesseract process so parallel processes don't oversubscribe CPU
 os.environ["OMP_THREAD_LIMIT"] = "1"
 
+def _find_tesseract():
+    """tesseract on PATH, or in the usual Windows install folders (the UB Mannheim
+    installer does not always add itself to PATH)."""
+    found = shutil.which("tesseract")
+    if found:
+        return found
+    if os.name == "nt":
+        for base in (os.environ.get("ProgramFiles", r"C:\Program Files"),
+                     os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+                     os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs")):
+            candidate = os.path.join(base, "Tesseract-OCR", "tesseract.exe")
+            if os.path.isfile(candidate):
+                return candidate
+    return None
+
+
+TESSERACT_PATH = _find_tesseract()
+if TESSERACT_PATH:
+    try:
+        import pytesseract
+        pytesseract.pytesseract.tesseract_cmd = TESSERACT_PATH
+    except ImportError:
+        pass
+
+
 def is_tesseract_available() -> bool:
-    """Check if tesseract binary is in system path."""
-    return shutil.which("tesseract") is not None
+    """Check if the tesseract program can be found."""
+    return TESSERACT_PATH is not None
 
 
 _INSTALLED_LANGS = None

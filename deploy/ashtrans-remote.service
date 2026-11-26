@@ -1,0 +1,15 @@
+[Unit]
+Description=Ash Trans public link (https://unopposed-reusable-dictate.ngrok-free.dev)
+After=ashtrans.service network-online.target
+Requires=ashtrans.service
+
+[Service]
+Type=simple
+# never go public without the login file
+ExecStartPre=/usr/bin/test -f "/home/ashfak/ASH/Ash Trans/auth.json"
+ExecStart=/snap/bin/ngrok http --url=https://unopposed-reusable-dictate.ngrok-free.dev 7860 --log=stdout
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
