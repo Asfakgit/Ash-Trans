@@ -160,30 +160,74 @@ class TestStrictBoxes(unittest.TestCase):
         def translate_sentences(self, sentences, src_lang, tgt_lang, speed_mode="Fast"):
             return ["ML " + " ".join([s] * 3) for s in sentences]  # 3x longer
 
+    def _cores(self, page):
+        for x0, y0, x1, y1, word, *_ in page.get_text("words"):
+            h = y1 - y0
+            yield word, pymupdf.Rect(x0 + 0.5, y0 + 0.3 * h, x1 - 0.5, y1 - 0.3 * h)
+
     def test_text_stays_inside_original_boxes(self):
         doc = self.make_page()
         page = doc[0]
         boxes = [u.rect for u in plan_page(page, "English", "Malayalam", False).units]
-        translate_page(page, "English", "Malayalam", self.Longer())
-        for x0, y0, x1, y1, word, *_ in page.get_text("words"):
-            h = y1 - y0
-            core = pymupdf.Rect(x0 + 0.5, y0 + 0.3 * h, x1 - 0.5, y1 - 0.3 * h)
+        pdf_layout.GROW_INTO_FREE_SPACE = False
+        try:
+            translate_page(page, "English", "Malayalam", self.Longer())
+        finally:
+            pdf_layout.GROW_INTO_FREE_SPACE = True
+        for word, core in self._cores(page):
             self.assertTrue(any(b.contains(core) for b in boxes), f"{word!r} {core} is outside every box")
+
+    def test_growing_only_widens_sideways(self):
+        doc = self.make_page()
+        page = doc[0]
+        boxes = [u.rect for u in plan_page(page, "English", "Malayalam", False).units]
+        translate_page(page, "English", "Malayalam", self.Longer())
+        for word, core in self._cores(page):
+            self.assertTrue(any(b.y0 - 0.5 <= core.y0 and core.y1 <= b.y1 + 0.5 for b in boxes),
+                            f"{word!r} {core} left its rows")
+            self.assertLessEqual(core.x1, page.rect.x1)
+
+    def test_list_items_share_one_size(self):
+        doc = pymupdf.open()
+        page = doc.new_page(width=595, height=842)
+        words = ["Plato", "Code of Hammurabi", "Aristotle", "Politics", "Governance"]
+        for i, w in enumerate(words):
+            page.insert_text((80, 100 + 14.4 * i), f"{i + 1}. {w}", fontname="helv", fontsize=12)
+        for i in range(len(words)):  # a second column right next to the list: no room to grow
+            page.insert_text((215, 100 + 14.4 * i), "12345", fontname="helv", fontsize=12)
+        # very different translation lengths
+        lengths = {w: n for w, n in zip(words, (1, 6, 2, 1, 4))}
+
+        # distinct words (repeated words would be collapsed by the loop clean-up)
+        vocab = [a + b for a in "കചടതപമയരലവ" for b in "ലമനരസ"]
+
+        class Uneven(FakeTranslator):
+            def translate_sentences(self, sentences, src_lang, tgt_lang, speed_mode="Fast"):
+                out = []
+                for s in sentences:
+                    n = next((v for k, v in lengths.items() if k in s), 1)
+                    out.append(" ".join(vocab[:n * 3]))
+                return out
+
+        translate_page(page, "English", "Malayalam", Uneven())
+        sizes = {round(sp["size"], 1) for b in page.get_text("dict")["blocks"] for l in b.get("lines", [])
+                 for sp in l["spans"] if any(0x0D00 <= ord(c) <= 0x0D7F for c in sp["text"])}
+        self.assertEqual(len(sizes), 1, f"list items drawn at different sizes: {sorted(sizes)}")
 
     def test_failed_block_keeps_original_text(self):
         doc = self.make_page()
-        real_insert = pdf_layout._insert
+        real_draw = pdf_layout._draw_box
 
-        def broken(page, rect, text, *args, **kwargs):
-            if text.startswith("ML "):
+        def broken(page, box, markup):
+            if "ML " in markup:
                 raise RuntimeError("simulated drawing failure")
-            return real_insert(page, rect, text, *args, **kwargs)
+            return real_draw(page, box, markup)
 
-        pdf_layout._insert = broken
+        pdf_layout._draw_box = broken
         try:
             translate_page(doc[0], "English", "Malayalam", self.Longer())
         finally:
-            pdf_layout._insert = real_insert
+            pdf_layout._draw_box = real_draw
         text = doc[0].get_text()
         self.assertIn("Heading of the next part", text)
         self.assertIn("English text number 3", text)

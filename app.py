@@ -1,5 +1,5 @@
 """
-AshTrans: Document & Text Translator (English, Malayalam, Arabic, Hindi, Manglish)
+AshTrans: Document & Text Translator (English, Malayalam, Tamil, Kannada, Arabic, Hindi, Manglish)
 
 Manglish Test Examples:
 1. "njan naale varam" -> English: "I will come tomorrow"
@@ -104,7 +104,7 @@ gr.set_static_paths([str(ASSETS_DIR), str(SPLITS_DIR), str(IMG2PDF_DIR)])
 
 APP_NAME = "Ash Trans"
 APP_DESCRIPTION = (
-    "Translate text and PDF documents between English, Malayalam, Arabic and Hindi "
+    "Translate text and PDF documents between English, Malayalam, Tamil, Kannada, Arabic and Hindi "
     "with neural machine translation and OCR for scanned pages."
 )
 APP_TAGLINE = "Document & Text Translator"
@@ -113,6 +113,8 @@ APP_TAGLINE = "Document & Text Translator"
 NATIVE_NAMES = {
     "English": ("English", "en"),
     "Malayalam": ("മലയാളം", "ml"),
+    "Tamil": ("தமிழ்", "ta"),
+    "Kannada": ("ಕನ್ನಡ", "kn"),
     "Arabic": ("العربية", "ar"),
     "Hindi": ("हिन्दी", "hi"),
     "Manglish": ("Manglish", "ml-latn"),
@@ -1073,7 +1075,7 @@ FEATURES = (
     ("at-fi-scan", "Scanned PDFs", "Built-in OCR reads scans and photos."),
     ("at-fi-split", "Split PDF", "Pick pages, get separate PDFs."),
     ("at-fi-image", "Image to PDF", "JPG, PNG, HEIC & more into one PDF."),
-    ("at-fi-lang", "Five languages", None),  # filled with the language names
+    ("at-fi-lang", "Seven languages", None),  # filled with the language names
     ("at-fi-private", "Private & offline", "Runs on your computer; files stay with you."),
     ("at-fi-phone", "On your phone", "Android app and mobile-friendly."),
 )
@@ -1112,6 +1114,8 @@ def head_html():
     font_css = (
         "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800"
         "&family=Noto+Sans+Malayalam:wght@400;500;600;700"
+        "&family=Noto+Sans+Tamil:wght@400;500;600;700"
+        "&family=Noto+Sans+Kannada:wght@400;500;600;700"
         "&family=Noto+Sans+Arabic:wght@400;500;600;700"
         "&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap"
     )
@@ -1150,7 +1154,8 @@ def build_theme():
         secondary_hue=gr.themes.colors.sky,
         neutral_hue=gr.themes.colors.gray,
         radius_size=gr.themes.sizes.radius_lg,
-        font=["Inter", "Noto Sans Malayalam", "Noto Sans Arabic", "Noto Sans Devanagari", "Noto Sans", "sans-serif"],
+        font=["Inter", "Noto Sans Malayalam", "Noto Sans Tamil", "Noto Sans Kannada", "Noto Sans Arabic",
+                  "Noto Sans Devanagari", "Noto Sans", "sans-serif"],
         font_mono=["monospace"],
     )
 

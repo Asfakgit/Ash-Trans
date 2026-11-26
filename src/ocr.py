@@ -12,6 +12,25 @@ def is_tesseract_available() -> bool:
     """Check if tesseract binary is in system path."""
     return shutil.which("tesseract") is not None
 
+
+_INSTALLED_LANGS = None
+
+
+def tesseract_lang(code: str) -> str:
+    """The Tesseract language to use: `code` if its data is installed, else English.
+    (Tamil/Kannada need e.g. `sudo apt install tesseract-ocr-tam tesseract-ocr-kan`.)"""
+    global _INSTALLED_LANGS
+    if _INSTALLED_LANGS is None:
+        try:
+            import pytesseract
+            _INSTALLED_LANGS = set(pytesseract.get_languages(config=""))
+        except Exception:
+            _INSTALLED_LANGS = set()
+    if code in _INSTALLED_LANGS or not _INSTALLED_LANGS:
+        return code
+    logger.warning("Tesseract has no '%s' language data; reading the scan as English", code)
+    return "eng"
+
 def preprocess_image_fast(image: Image.Image) -> Image.Image:
     """
     Fast grayscale & contrast enhancement for OCR.
@@ -38,6 +57,7 @@ def ocr_worker(image_bytes: bytes, lang_code: str) -> str:
         img = Image.open(io.BytesIO(image_bytes))
         proc = preprocess_image_fast(img)
         # Combine with English for mixed technical / multilingual documents
+        lang_code = tesseract_lang(lang_code)
         ocr_lang = f"{lang_code}+eng" if lang_code != "eng" else "eng"
         try:
             return pytesseract.image_to_string(proc, lang=ocr_lang).strip()

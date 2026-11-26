@@ -35,12 +35,17 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import pymupdf
 
 from src.config import LANGUAGES
+from src.ocr import tesseract_lang
 from src.text_utils import clean_mt_output, normalize_for_mt, split_into_sentences
 
 logger = logging.getLogger(__name__)
 
 # True: draw a thin red rectangle around every detected text box in the output PDF.
 DEBUG_LAYOUT = False
+# True: a translation may widen sideways into EMPTY space beside it (never over other
+# text, borders or the other column), so short lines like list items stay readable.
+# False: every translation stays inside its original box exactly.
+GROW_INTO_FREE_SPACE = True
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 FONT_DIRS = (BASE_DIR / "fonts", Path("/usr/share/fonts/truetype/noto"))
@@ -50,21 +55,30 @@ FONT_FILES = {
     "NotoSans": ("NotoSans-Regular.ttf", "NotoSans-Bold.ttf"),
     "NotoSansMalayalam": ("NotoSansMalayalam-Regular.ttf", "NotoSansMalayalam-Bold.ttf"),
     "NotoSansDevanagari": ("NotoSansDevanagari-Regular.ttf", "NotoSansDevanagari-Bold.ttf"),
+    "NotoSansTamil": ("NotoSansTamil-Regular.ttf", "NotoSansTamil-Bold.ttf"),
+    "NotoSansKannada": ("NotoSansKannada-Regular.ttf", "NotoSansKannada-Bold.ttf"),
     "NotoNaskhArabic": ("NotoNaskhArabic-Regular.ttf", "NotoNaskhArabic-Bold.ttf"),
 }
 TARGET_FAMILY = {
     "English": "NotoSans",
     "Manglish": "NotoSans",
     "Malayalam": "NotoSansMalayalam",
+    "Tamil": "NotoSansTamil",
+    "Kannada": "NotoSansKannada",
     "Hindi": "NotoSansDevanagari",
     "Arabic": "NotoNaskhArabic",
 }
 
-LANG_SCRIPT = {"English": "latn", "Manglish": "latn", "Malayalam": "mlym", "Hindi": "deva", "Arabic": "arab"}
-SCRIPT_LANG = {"latn": "English", "mlym": "Malayalam", "deva": "Hindi", "arab": "Arabic"}
+LANG_SCRIPT = {"English": "latn", "Manglish": "latn", "Malayalam": "mlym", "Hindi": "deva", "Arabic": "arab",
+               "Tamil": "taml", "Kannada": "knda"}
+SCRIPT_LANG = {"latn": "English", "mlym": "Malayalam", "deva": "Hindi", "arab": "Arabic",
+               "taml": "Tamil", "knda": "Kannada"}
 
 _BOLD_FONT = re.compile(r"bold|black|heavy|semibold|demi", re.I)
 _ITALIC_FONT = re.compile(r"italic|oblique", re.I)
+# Bullet glyphs from symbol fonts (e.g. Wingdings3 "f" is an arrow): drawn, not translated.
+_SYMBOL_FONT = re.compile(r"wingding|webding|dingbat|symbol", re.I)
+_MARKER_ONLY = re.compile(r"^\s*(?:[-•▪●◦*·➢►▶✓✔■□]|\(?\d{1,3}[.)]|\(?[A-Za-z][.)]|\(?[ivxIVX]{1,4}[.)])\s*$")
 _LIST_MARKER = re.compile(r"^\s*(?:[-•▪●◦*·]|\(?\d{1,3}[.)]|\(?[A-Za-z][.)]|\(?[ivxIVX]{1,4}[.)])\s")
 _URL = re.compile(r"(?:https?://|www\.)\S+", re.I)
 _EMAIL = re.compile(r"(?:[\w.+-]|\[dot\])+(?:@|\[at\])[\w-]+(?:(?:\.|\[dot\])[\w-]+)+", re.I)
@@ -111,6 +125,10 @@ def _script(ch: str) -> Optional[str]:
         return "deva"
     if 0x0D00 <= o <= 0x0D7F:
         return "mlym"
+    if 0x0B80 <= o <= 0x0BFF or 0x11FC0 <= o <= 0x11FFF:
+        return "taml"
+    if 0x0C80 <= o <= 0x0CFF:
+        return "knda"
     if 0x0600 <= o <= 0x06FF or 0x0750 <= o <= 0x077F or 0x08A0 <= o <= 0x08FF \
             or 0xFB50 <= o <= 0xFDFF or 0xFE70 <= o <= 0xFEFF:
         return "arab"
@@ -174,11 +192,14 @@ class _Line:
     text: str
     spans: List[_Span]
     frags: List[pymupdf.Rect]   # bbox of every original span (visible or hidden): redacted
+    text_x0: Optional[float] = None  # where the words start after a list number ("6.  Which")
     size: float = 10.0
     script: Optional[str] = None
     segments: List[Tuple[str, Optional[str]]] = field(default_factory=list)
 
     def finish(self) -> "_Line":
+        if self.text_x0 is None:
+            self.text_x0 = self.rect.x0
         sizes = Counter()
         for sp in self.spans:
             sizes[round(sp.size, 1)] += len(sp.text.strip()) or 1
@@ -309,7 +330,7 @@ def _geometry(page: pymupdf.Page, lines: Sequence[_Line], extra: Sequence[pymupd
 
 
 # ------------------------------------------------------------------- reading text
-def _read_lines(page: pymupdf.Page) -> Tuple[List[_Line], List[pymupdf.Rect], int, int]:
+def _read_lines(page: pymupdf.Page, bullets: Optional[list] = None) -> Tuple[List[_Line], List[pymupdf.Rect], int, int]:
     """Horizontal text lines, boxes of text we must leave alone, visible and hidden char counts."""
     flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
     data = page.get_text("dict", flags=flags)
@@ -329,6 +350,26 @@ def _read_lines(page: pymupdf.Page) -> Tuple[List[_Line], List[pymupdf.Rect], in
             if abs(dy) > 0.05 or dx < 0 or raw.get("wmode", 0):
                 fixed.append(rect)  # rotated or vertical text stays as it is
                 continue
+            # a bullet from a symbol font at the start of the line stays as drawn
+            first = next((k for k, sp in enumerate(spans) if sp["text"].strip()), None)
+            if (first is not None and _SYMBOL_FONT.search(spans[first].get("font", ""))
+                    and len(spans[first]["text"].strip()) <= 2):
+                fixed.append(pymupdf.Rect(spans[first]["bbox"]))
+                if bullets is not None:  # (bbox, colour, NotoSans look-alike)
+                    arrow = "wingdings3" in spans[first].get("font", "").lower()
+                    bullets.append((pymupdf.Rect(spans[first]["bbox"]), int(spans[first].get("color", 0)),
+                                    "‣" if arrow else "•"))
+                spans = spans[first + 1:]
+                text = "".join(sp["text"] for sp in spans)
+                if not text.strip():
+                    continue
+                rect = pymupdf.Rect()
+                for sp in spans:
+                    if sp["text"].strip():
+                        rect |= pymupdf.Rect(sp["bbox"])
+            # where the words start after a list number: wrapped lines align there
+            text_x0 = next((sp["bbox"][0] for sp in spans
+                            if sp["text"].strip() and not _MARKER_ONLY.match(sp["text"])), rect.x0)
             out_spans = []
             for s in spans:
                 n = len(s["text"].strip())
@@ -347,7 +388,7 @@ def _read_lines(page: pymupdf.Page) -> Tuple[List[_Line], List[pymupdf.Rect], in
                 ))
             if out_spans:
                 boxes = [pymupdf.Rect(s["bbox"]) for s in spans if s["text"].strip()]
-                lines.append(_Line(rect, text, out_spans, boxes or [pymupdf.Rect(rect)]))
+                lines.append(_Line(rect, text, out_spans, boxes or [pymupdf.Rect(rect)], text_x0=text_x0))
     return lines, fixed, visible, hidden
 
 
@@ -475,7 +516,7 @@ def _join_baseline(lines: List[_Line], vb) -> List[_Line]:
             target = cand
             break
         if target is None:
-            out.append(_Line(pymupdf.Rect(ln.rect), ln.text, list(ln.spans), list(ln.frags)))
+            out.append(_Line(pymupdf.Rect(ln.rect), ln.text, list(ln.spans), list(ln.frags), text_x0=ln.text_x0))
             continue
         gap = ln.rect.x0 - target.rect.x1
         needs_space = gap > 0.2 * size and not target.text[-1:].isspace() and not ln.text[:1].isspace()
@@ -507,7 +548,7 @@ def _continues(a: _Line, b: _Line, unit: _Unit) -> bool:
         return True
     widest = max(line.rect.x1 for line in unit.lines + [b])
     wide = a.rect.x1 >= widest - 2 * a.size
-    if first.isdigit() or b.script in ("deva", "mlym", "arab"):
+    if first.isdigit() or b.script in ("deva", "mlym", "arab", "taml", "knda"):
         return wide
     return False
 
@@ -525,6 +566,10 @@ def _can_stack(unit: _Unit, b: _Line, hb) -> bool:
         return False
     tol = max(2.5, 0.35 * size)
     left = abs(a.rect.x0 - b.rect.x0) <= tol
+    # hanging indent: "6.  Which institutions ..." wraps under "Which", not under "6."
+    hanging = (_LIST_MARKER.match(unit.lines[0].text) is not None and b.rect.x0 > unit.lines[0].rect.x0 + tol
+               and abs((unit.lines[0].text_x0 or unit.lines[0].rect.x0) - b.rect.x0) <= tol)
+    left = left or hanging
     center = abs((a.rect.x0 + a.rect.x1) / 2 - (b.rect.x0 + b.rect.x1) / 2) <= tol
     if not (left or center):
         return False
@@ -799,10 +844,10 @@ _FIT_STEPS = (
 
 
 def _html(text: str, family: str, style: _Style, align: str, rtl: bool,
-          line_height: float = 1.15) -> str:
+          line_height: float = 1.15, nowrap: bool = False, scale: float = 1.0, extra: str = "") -> str:
     css = (
-        f"font-family: {family}; font-size: {style.size:.2f}pt; line-height: {line_height}; "
-        f"margin: 0; padding: 0; "
+        f"font-family: {family}; font-size: {style.size * scale:.2f}pt; line-height: {line_height}; "
+        f"margin: 0; padding: 0; {'white-space: nowrap; ' if nowrap else ''}{extra}"
         f"color: {style.color}; font-weight: {'bold' if style.bold else 'normal'}; "
         f"font-style: {'italic' if style.italic else 'normal'}; text-align: {align};"
     )
@@ -811,8 +856,8 @@ def _html(text: str, family: str, style: _Style, align: str, rtl: bool,
 
 
 def _h_limits(rect, idx, obstacles, geo: _Geometry, pad=1.5) -> Tuple[float, float]:
-    """Free space left and right of a unit (up to the next border or text): used only
-    to recognise centred and right-aligned text, never to widen a box."""
+    """Free space left and right of a unit, up to the next border or text (minus pad).
+    Used to recognise centred/right-aligned text and to widen boxes into empty space."""
     left, right = geo.content.x0, geo.content.x1
     ylo, yhi = rect.y0 + 0.2 * rect.height, rect.y1 - 0.2 * rect.height
     for x, y0, y1 in geo.vborders:
@@ -837,6 +882,8 @@ def _alignment(unit: _Unit, left: float, right: float) -> str:
     tol = max(2.0, 0.3 * size)
     if len(unit.lines) > 1:
         x0s = [l.rect.x0 for l in unit.lines]
+        if _LIST_MARKER.match(unit.lines[0].text):  # hanging indent is not centring
+            x0s[0] = unit.lines[0].text_x0 or x0s[0]
         x1s = [l.rect.x1 for l in unit.lines]
         cs = [(l.rect.x0 + l.rect.x1) / 2 for l in unit.lines]
         spread = max(x0s) - min(x0s)
@@ -846,7 +893,9 @@ def _alignment(unit: _Unit, left: float, right: float) -> str:
             return "right"
         if spread <= tol and max(x1s) - min(x1s) > tol:
             return "left"
-        # (justified paragraphs stay left-aligned: long Malayalam words leave wide gaps)
+        # justified paragraphs stay left-aligned (long Malayalam words leave wide gaps);
+        # the free-space guess below is only reliable for single lines
+        return "left"
     r = unit.rect
     free_l, free_r = r.x0 - left, right - r.x1
     if free_l > 6 and free_r > 6 and abs(free_l - free_r) <= 0.2 * (free_l + free_r) + 3:
@@ -923,6 +972,86 @@ def _insert(page: pymupdf.Page, rect: pymupdf.Rect, text: str, family: str, styl
     return False
 
 
+_NO_OVERFLOW = pymupdf.mupdf.FZ_PLACE_STORY_FLAG_NO_OVERFLOW
+
+
+def _draw_box(page: pymupdf.Page, box: pymupdf.Rect, markup: str) -> bool:
+    """Draw one translation inside box only (shrinks further if it must); True if drawn."""
+    css, archive = _fonts()
+    spare, _ = page.insert_htmlbox(box, markup, css=css, scale_low=0, archive=archive)
+    return spare >= 0
+
+
+def _measure(markup: str, rect: pymupdf.Rect) -> float:
+    """Largest scale (<= 1) at which markup fits in rect, without drawing anything."""
+    if rect.width < 2 or rect.height < 2:
+        return 0.0
+    css, archive = _fonts()
+    story = pymupdf.Story(markup, user_css=css, archive=archive)
+    fit = story.fit_scale(pymupdf.Rect(0, 0, rect.width, rect.height), scale_min=1,
+                          scale_max=None, flags=_NO_OVERFLOW)
+    return 1.0 / fit.parameter if fit.big_enough and fit.parameter else 0.0
+
+
+def _grow(box: pymupdf.Rect, left: float, right: float, align: str) -> None:
+    """Widen box (in place) into the free space [left, right] on the side the text runs."""
+    if align == "center":
+        c = (box.x0 + box.x1) / 2
+        half = max(min(c - left, right - c), box.width / 2)
+        box.x0, box.x1 = min(box.x0, c - half), max(box.x1, c + half)
+    elif align == "right":
+        box.x0 = min(box.x0, left)
+    else:
+        box.x1 = max(box.x1, right)
+
+
+def _flow_groups(units: Sequence[_Unit], boxes: Dict[int, pymupdf.Rect]) -> List[List[int]]:
+    """Runs of sibling units stacked in one column: same text start, same original size and
+    weight, close together (list items, questions, bullet points, paragraphs of one column).
+    Each run is drawn at one shared size."""
+    groups: List[List[int]] = []
+    for i in sorted(boxes, key=lambda i: (units[i].rect.y0, units[i].rect.x0)):
+        u = units[i]
+        style = _style(u)
+        for g in groups:
+            last = units[g[-1]]
+            gap = u.rect.y0 - last.rect.y1
+            if (abs(last.rect.x0 - u.rect.x0) <= max(2.5, 0.35 * u.size)
+                    and abs(last.size - u.size) <= 0.3 and _style(last).bold == style.bold
+                    and -0.5 * u.size <= gap <= 1.6 * u.size
+                    and not any(j not in g and units[j].rect.y0 > last.rect.y0 and units[j].rect.y1 < u.rect.y1
+                                and units[j].rect.x1 > u.rect.x0 and units[j].rect.x0 < u.rect.x1
+                                for j in range(len(units)))):
+                g.append(i)
+                break
+        else:
+            groups.append([i])
+    return [g for g in groups if len(g) > 1]
+
+
+def _free_below(region: pymupdf.Rect, others: Sequence[pymupdf.Rect], geo: _Geometry, pad: float) -> float:
+    """Lowest y the region may extend to: the next text, border or picture below it."""
+    bottom = geo.content.y1
+    for y, a, b in geo.hborders:
+        if y >= region.y1 - 0.5 and b > region.x0 + 1 and a < region.x1 - 1:
+            bottom = min(bottom, y)
+    for o in others:
+        if o.y0 >= region.y1 - 0.5 * pad and o.x1 > region.x0 + 1 and o.x0 < region.x1 - 1:
+            bottom = min(bottom, o.y0)
+    return max(region.y1, bottom - pad)
+
+
+def _bullet_of(unit: _Unit, bullets: Sequence[Tuple[pymupdf.Rect, int, str]]):
+    """The symbol bullet just left of the unit's first line, if any."""
+    first = unit.lines[0].rect
+    for b in bullets:
+        r = b[0]
+        if (r.x1 <= first.x0 + 1 and r.x1 >= first.x0 - 3 * unit.size
+                and min(r.y1, first.y1) - max(r.y0, first.y0) > 0.3 * first.height):
+            return b
+    return None
+
+
 def _page_text(units: Sequence[_Unit]) -> str:
     rows: List[Tuple[float, List[str]]] = []
     for u in sorted(units, key=lambda u: (round(u.rect.y0), u.rect.x0)):
@@ -964,7 +1093,7 @@ def _ocr_lines(page: pymupdf.Page, src_lang: str):
     pix = page.get_pixmap(dpi=_SAMPLE_DPI, colorspace=pymupdf.csRGB)
     img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
     sx, sy = page.rect.width / pix.width, page.rect.height / pix.height
-    tess = LANGUAGES.get(src_lang, {}).get("tesseract_code", "eng")
+    tess = tesseract_lang(LANGUAGES.get(src_lang, {}).get("tesseract_code", "eng"))
     lang = f"{tess}+eng" if tess != "eng" else "eng"
     try:
         data = pytesseract.image_to_data(img, lang=lang, output_type=pytesseract.Output.DICT)
@@ -1005,6 +1134,7 @@ class PagePlan:
     units: List[_Unit]
     geo: Optional[_Geometry] = None
     fixed: List[pymupdf.Rect] = field(default_factory=list)
+    bullets: List[Tuple[pymupdf.Rect, int, str]] = field(default_factory=list)
     scanned: bool = False
     img: object = None
     scale: Tuple[float, float] = (1.0, 1.0)
@@ -1018,7 +1148,8 @@ class PagePlan:
 
 def plan_page(page: pymupdf.Page, src_lang: str, tgt_lang: str, ocr_available: bool = True) -> PagePlan:
     """Read a page and decide what to translate (no model calls, nothing changed yet)."""
-    raw_lines, fixed, visible, hidden = _read_lines(page)
+    bullets: List[Tuple[pymupdf.Rect, int, str]] = []
+    raw_lines, fixed, visible, hidden = _read_lines(page, bullets)
     scanned = visible < 20 or hidden > visible
     img, scale = None, (1.0, 1.0)
     if scanned:
@@ -1035,7 +1166,7 @@ def plan_page(page: pymupdf.Page, src_lang: str, tgt_lang: str, ocr_available: b
     for u in units:
         _plan(u, src_lang, tgt_lang)
     units = _pair_twins(units, src_lang)
-    plan = PagePlan(page, units, geo, fixed, scanned, img, scale)
+    plan = PagePlan(page, units, geo, fixed=fixed, bullets=bullets, scanned=scanned, img=img, scale=scale)
     plan.requests = _prepare_units(units)
     return plan
 
@@ -1058,26 +1189,69 @@ def translate_plans(plans: Sequence[PagePlan], translator, tgt_lang: str, speed_
 def render_page(plan: PagePlan, tgt_lang: str) -> str:
     """Replace the page's text with its translations. Returns the page text in reading order.
 
-    1. Each translated unit gets exactly its original box; overlapping boxes are shrunk
-       apart, and no box may cover text that keeps its original glyphs.
+    1. Each translated unit gets its original box, widened sideways into empty space
+       when GROW_INTO_FREE_SPACE is on. Overlapping boxes are then shrunk apart, and no
+       box may cover text that keeps its original glyphs.
     2. All original text of those units is removed in ONE apply_redactions call
        (images and line art untouched), before anything is drawn.
-    3. Each translation is drawn with insert_htmlbox inside its box only, shrinking the
-       text when it doesn't fit. If drawing fails, the original text goes back in the box.
+    3. For each box the largest readable layout is measured (normal, tighter lines, or
+       one line for one-line units); list items of one style share one size. Then each
+       translation is drawn with insert_htmlbox inside its box only. If drawing fails,
+       the original text goes back in the box.
     """
     if plan.note:
         return plan.note
     page, units, geo = plan.page, plan.units, plan.geo
     obstacles = [u.rect for u in units] + list(plan.fixed) + list(geo.pictures)
+    family = TARGET_FAMILY.get(tgt_lang, "NotoSans")
+    rtl = LANGUAGES.get(tgt_lang, {}).get("direction") == "rtl"
 
-    boxes: Dict[int, pymupdf.Rect] = {
-        i: pymupdf.Rect(u.rect) for i, u in enumerate(units) if not u.keep and u.translated.strip()
-    }
+    boxes: Dict[int, pymupdf.Rect] = {}
+    aligns: Dict[int, str] = {}
+    styles: Dict[int, _Style] = {}
+    for i, u in enumerate(units):
+        if u.keep or not u.translated.strip():
+            continue
+        boxes[i] = pymupdf.Rect(u.rect)
+        styles[i] = _style(u)
+        align = _alignment(u, *_h_limits(u.rect, i, obstacles, geo))
+        aligns[i] = "right" if rtl and align == "left" else align
+        if GROW_INTO_FREE_SPACE:
+            # keep half a character away from neighbouring text
+            left, right = _h_limits(u.rect, i, obstacles, geo, pad=max(1.5, 0.5 * styles[i].size))
+            _grow(boxes[i], left, right, aligns[i])
+
     stays = [u.rect for i, u in enumerate(units) if i not in boxes] + list(plan.fixed)
     _separate_boxes(boxes, stays)
     for i in [i for i, b in boxes.items() if b.width < 2 or b.height < 2]:
         logger.warning("No room left for %r; keeping the original", units[i].original_text()[:40])
         del boxes[i]  # nothing removed, so the original text stays
+
+    # Runs of sibling units (one list, one column of paragraphs) flow as one block through
+    # the space they share and share one size, so long translations borrow room from
+    # short ones. Their bullets are redrawn inside the text, so they move with it.
+    flows: List[Tuple[List[int], pymupdf.Rect, Dict[int, tuple]]] = []
+    for g in _flow_groups(units, boxes):
+        region = pymupdf.Rect(boxes[g[0]])
+        for i in g[1:]:
+            region |= boxes[i]
+        marks = {i: b for i in g if (b := _bullet_of(units[i], plan.bullets))}
+        for b in marks.values():
+            region.x0 = min(region.x0, b[0].x0)
+        # the block may only take space no other text uses (e.g. one full-width item
+        # above a column would otherwise swallow the column next to it)
+        bullet_rects = [b[0] for b in marks.values()]
+        others = [b for j, b in boxes.items() if j not in g]
+        others += [u.rect for j, u in enumerate(units) if j not in boxes] + list(plan.fixed) + list(geo.pictures)
+        if any(abs(region & o) > 0.5 for o in others if not any(o == r for r in bullet_rects)):
+            continue  # draw these items one by one instead
+        if GROW_INTO_FREE_SPACE:
+            others = [b for j, b in boxes.items() if j not in g]
+            others += [u.rect for j, u in enumerate(units) if j not in boxes] + list(plan.fixed) + list(geo.pictures)
+            others = [o for o in others if not any(o == b[0] for b in marks.values())]
+            region.y1 = _free_below(region, others, geo, pad=max(1.0, 0.3 * styles[g[0]].size))
+        flows.append((g, region, marks))
+    flowing = {i for g, _, _ in flows for i in g}
 
     # remove the original text of every unit we redraw (once, before drawing)
     if plan.scanned:
@@ -1090,36 +1264,122 @@ def render_page(plan: PagePlan, tgt_lang: str) -> str:
     elif boxes:
         for i in boxes:
             for line in units[i].lines:
-                for r in line.frags:
+                # each span, plus the whole line: Type3 glyphs can sit between spans
+                for r in list(line.frags) + [line.rect]:
                     h = r.height
                     # middle band of each span: its glyphs, not the neighbouring lines'
                     page.add_redact_annot(pymupdf.Rect(r.x0 - 0.5, r.y0 + 0.25 * h, r.x1 + 0.5, r.y1 - 0.25 * h),
                                           fill=False, cross_out=False)
+        for _, _, marks in flows:  # bullets that move with their text
+            for r, _, _ in marks.values():
+                page.add_redact_annot(r, fill=False, cross_out=False)
         page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE,
                               graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
                               text=pymupdf.PDF_REDACT_TEXT_REMOVE)
 
-    family = TARGET_FAMILY.get(tgt_lang, "NotoSans")
-    rtl = LANGUAGES.get(tgt_lang, {}).get("direction") == "rtl"
+    # single boxes: pick the most readable layout (measured, nothing drawn yet)
+    layouts: Dict[int, Tuple[float, bool, float]] = {}  # (line-height, nowrap, scale)
     for i, box in boxes.items():
+        if i in flowing:
+            continue
         u = units[i]
-        style = _style(u)
-        align = _alignment(u, *_h_limits(u.rect, i, obstacles, geo))
-        if rtl and align == "left":
-            align = "right"
+        options = [(1.15, False), (1.1, False)] + ([(1.15, True)] if len(u.lines) == 1 else [])
+        best = (1.15, False, 0.0)
+        for line_height, nowrap in options:
+            try:
+                scale = _measure(_html(u.translated, family, styles[i], aligns[i], rtl,
+                                       line_height, nowrap), box)
+            except Exception:
+                traceback.print_exc()
+                continue
+            if scale > best[2] + 0.01:  # earlier options win ties
+                best = (line_height, nowrap, scale)
+            if scale >= 1:
+                break
+        layouts[i] = best
+
+    def restore(i: int) -> None:
+        """Drawing failed: put the original text back in the same box."""
+        u = units[i]
         try:
-            if _insert(page, box, u.translated, family, style, align, rtl):
+            original_family = TARGET_FAMILY.get(SCRIPT_LANG.get(u.chosen_script or "latn", "English"), "NotoSans")
+            _insert(page, boxes[i], u.original_text(), original_family, styles[i], "left", False)
+            u.translated = u.original_text()
+        except Exception:
+            traceback.print_exc()
+
+    for g, region, marks in flows:
+        try:
+            # one hanging indent for the whole run: where the words start after the
+            # number or bullet (list items whose number shares a span with the text
+            # borrow it from their siblings)
+            indents = {}
+            for i in g:
+                u = units[i]
+                if i in marks:
+                    indents[i] = u.rect.x0 - region.x0
+                elif _LIST_MARKER.match(u.lines[0].text):
+                    indents[i] = (u.lines[0].text_x0 or u.rect.x0) - u.rect.x0
+            widest = max([v for v in indents.values() if v > 1], default=0.0)
+
+            def flow_markup(line_height: float, scale: float) -> str:
+                parts = []
+                for n, i in enumerate(g):
+                    u = units[i]
+                    extra = ""
+                    text_html = None
+                    if i in marks:
+                        _, color, glyph = marks[i]
+                        ind = max(indents[i], 1.0) * scale
+                        extra += f"padding-left: {ind:.1f}pt; text-indent: -{ind:.1f}pt; "
+                        bullet = (f'<span style="font-family: NotoSans; color: #{color & 0xFFFFFF:06x}">'
+                                  f'{glyph}</span>')
+                        text_html = bullet + " " + _font_runs(u.translated, family)
+                    elif _LIST_MARKER.match(u.lines[0].text) and widest > 1:
+                        extra += f"padding-left: {widest * scale:.1f}pt; text-indent: -{widest * scale:.1f}pt; "
+                    elif marks and units[i].rect.x0 - region.x0 > 1:
+                        extra += f"padding-left: {(units[i].rect.x0 - region.x0) * scale:.1f}pt; "
+                    if n and u.rect.y0 - units[g[n - 1]].rect.y1 > 0.4 * u.size:
+                        extra += "margin-top: 0.35em; "  # keep paragraph breaks
+                    html_part = _html(u.translated, family, styles[i], aligns[i], rtl,
+                                      line_height, False, scale, extra)
+                    if text_html is not None:
+                        html_part = html_part[:html_part.index(">") + 1] + text_html + "</div>"
+                    parts.append(html_part)
+                return "".join(parts)
+
+            line_height, scale = 1.15, _measure(flow_markup(1.15, 1.0), region)
+            if scale < 1:
+                tight = _measure(flow_markup(1.1, 1.0), region)
+                if tight > scale + 0.01:
+                    line_height, scale = 1.1, tight
+            if scale <= 0 or not _draw_box(page, region, flow_markup(line_height, min(1.0, scale) * 0.995)):
+                raise RuntimeError("flow did not fit")
+            for i in g:
+                boxes[i] = region  # for DEBUG_LAYOUT
+        except Exception:
+            traceback.print_exc()
+            logger.warning("Could not draw %d items as one block; keeping the originals", len(g))
+            for i in g:
+                restore(i)
+
+    for i, box in boxes.items():
+        if i in flowing:
+            continue
+        u = units[i]
+        line_height, nowrap, scale = layouts[i]
+        try:
+            if scale <= 0:
+                raise RuntimeError("no layout fits")
+            markup = _html(u.translated, family, styles[i], aligns[i], rtl, line_height, nowrap,
+                           min(1.0, scale) * 0.995)
+            if _draw_box(page, box, markup):
                 continue
             raise RuntimeError("translation did not fit")
         except Exception:
             traceback.print_exc()
             logger.warning("Could not draw translation for %r; keeping the original", u.translated[:40])
-        try:  # put the original text back in the same box
-            original_family = TARGET_FAMILY.get(SCRIPT_LANG.get(u.chosen_script or "latn", "English"), "NotoSans")
-            _insert(page, box, u.original_text(), original_family, style, "left", False)
-            u.translated = u.original_text()
-        except Exception:
-            traceback.print_exc()
+        restore(i)
 
     if DEBUG_LAYOUT:  # thin red box around every detected text box
         for i, u in enumerate(units):

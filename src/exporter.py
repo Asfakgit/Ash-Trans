@@ -15,6 +15,8 @@ FONT_FILENAMES = {
     "Malayalam": "NotoSansMalayalam-Regular.ttf",
     "Arabic": "NotoNaskhArabic-Regular.ttf",
     "Hindi": "NotoSansDevanagari-Regular.ttf",
+    "Tamil": "NotoSansTamil-Regular.ttf",
+    "Kannada": "NotoSansKannada-Regular.ttf",
     "Manglish": "NotoSans-Regular.ttf",
 }
 
@@ -23,6 +25,8 @@ FONT_FAMILY_NAMES = {
     "Malayalam": "NotoSansMalayalam",
     "Arabic": "NotoNaskhArabic",
     "Hindi": "NotoSansDevanagari",
+    "Tamil": "NotoSansTamil",
+    "Kannada": "NotoSansKannada",
     "Manglish": "NotoSans",
 }
 
@@ -69,9 +73,9 @@ def create_translated_pdf(text: str, target_lang: str, filename: str = "translat
 
         pdf.add_font(primary_font_name, "", primary_font_path)
 
-        # 2. Resolve and register fallback font (NotoSans) for Malayalam, Arabic, and Hindi
+        # 2. Resolve and register fallback font (NotoSans) for non-Latin scripts
         fallback_path = resolve_font_path("NotoSans-Regular.ttf")
-        if target_lang in ("Malayalam", "Arabic", "Hindi") and fallback_path:
+        if target_lang in ("Malayalam", "Arabic", "Hindi", "Tamil", "Kannada") and fallback_path:
             pdf.add_font("NotoSans", "", fallback_path)
             pdf.set_fallback_fonts(["NotoSans"])
 

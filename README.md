@@ -1,6 +1,7 @@
 # AshTrans: Text & PDF Translator
 
-A free, open-source translator for **English, Malayalam (മലയാളം), Arabic (العربية) and Hindi (हिन्दी)**,
+A free, open-source translator for **English, Malayalam (മലയാളം), Tamil (தமிழ்), Kannada (ಕನ್ನಡ),
+Arabic (العربية) and Hindi (हिन्दी)**,
 plus **Manglish** (Malayalam typed in English letters). Everything runs on your own computer.
 Built with **Meta NLLB-200** (`facebook/nllb-200-distilled-600M`, run with CTranslate2 int8),
 **Tesseract OCR**, **PyMuPDF** and **Gradio**. Also available as an **Android app** (see `mobile/`).
@@ -8,7 +9,7 @@ Built with **Meta NLLB-200** (`facebook/nllb-200-distilled-600M`, run with CTran
 ---
 
 ## Features
-- **Text**: translate between any two of the five languages; Arabic is shown right to left.
+- **Text**: translate between any two of the seven languages; Arabic is shown right to left.
 - **PDF, same layout as the original**: only the words change. Tables, columns, photos, borders and
   cell shading stay where they are, and each translation is fitted into its own cell.
   - Bilingual forms (e.g. "अनुक्रमांक / Roll Number") are translated once, from the source-language copy.
@@ -27,11 +28,12 @@ Built with **Meta NLLB-200** (`facebook/nllb-200-distilled-600M`, run with CTran
 ### 1. Install Tesseract OCR & Language Packs (Ubuntu/Debian)
 ```bash
 sudo apt update
-sudo apt install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-mal tesseract-ocr-ara tesseract-ocr-hin
+sudo apt install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-mal tesseract-ocr-ara tesseract-ocr-hin \
+    tesseract-ocr-tam tesseract-ocr-kan
 ```
 
 ### 2. Noto Fonts
-Used to draw Malayalam, Hindi and Arabic in translated PDFs:
+Used to draw Malayalam, Tamil, Kannada, Hindi and Arabic in translated PDFs:
 ```bash
 sudo apt install -y fonts-noto-core fonts-noto-extra
 ```

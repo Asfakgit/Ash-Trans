@@ -4,9 +4,9 @@
 
 /* ---------- Design tokens ------------------------------------------------ */
 :root {
-  --at-font: "Inter", "Noto Sans", "Noto Sans Malayalam", "Noto Sans Arabic", "Noto Sans Devanagari",
+  --at-font: "Inter", "Noto Sans", "Noto Sans Malayalam", "Noto Sans Tamil", "Noto Sans Kannada", "Noto Sans Arabic", "Noto Sans Devanagari",
     system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --at-font-read: "Inter", "Noto Sans Malayalam", "Noto Sans Arabic", "Noto Sans Devanagari", "Noto Sans",
+  --at-font-read: "Inter", "Noto Sans Malayalam", "Noto Sans Tamil", "Noto Sans Kannada", "Noto Sans Arabic", "Noto Sans Devanagari", "Noto Sans",
     system-ui, sans-serif;
 
   --at-bg: #f4f7f5;
@@ -2364,4 +2364,142 @@ gradio-app > .gradio-container,
 
 .at-footer-compact p {
   font-size: 11px;
+}
+
+/* ---------- Image to PDF: calm, uncluttered left pane ----------------------- */
+#at-img-upload {
+  border-radius: 16px !important;
+}
+
+#at-img-upload .upload-container {
+  width: 100%;
+  min-height: 190px;
+  border-radius: 16px !important;
+  border: 1.5px dashed var(--at-border-strong) !important;
+  background: var(--at-surface) !important;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+#at-img-upload .upload-container:hover,
+#at-img-upload .upload-container:focus-visible {
+  border-color: var(--at-brand) !important;
+  background: color-mix(in srgb, var(--at-brand) 5%, var(--at-surface)) !important;
+  box-shadow: var(--at-ring);
+}
+
+/* our own copy instead of "Drop File Here - or - Click to Upload" */
+#at-img-upload [data-testid="upload-text"] {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 18px;
+  font-size: 0 !important;
+  color: var(--at-muted) !important;
+}
+
+#at-img-upload [data-testid="upload-text"] .or {
+  display: none !important;
+}
+
+#at-img-upload [data-testid="upload-text"]::before {
+  content: "Drop your photos here";
+  order: 1;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--at-text);
+}
+
+#at-img-upload [data-testid="upload-text"]::after {
+  content: "or click to choose images";
+  order: 2;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--at-muted);
+}
+
+/* picture icon in a soft brand circle */
+#at-img-upload [data-testid="upload-icon"] {
+  position: relative;
+  order: 0;
+  display: grid !important;
+  place-items: center;
+  width: 60px !important;
+  height: 60px !important;
+  margin: 0 0 12px !important;
+  border-radius: 18px;
+  background: var(--at-brand-soft);
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+#at-img-upload [data-testid="upload-icon"] svg {
+  display: none !important;
+}
+
+#at-img-upload [data-testid="upload-icon"]::before {
+  content: "";
+  width: 28px;
+  height: 28px;
+  background: var(--at-brand);
+  -webkit-mask: var(--at-i-image) center / contain no-repeat;
+  mask: var(--at-i-image) center / contain no-repeat;
+}
+
+#at-img-upload .upload-container:hover [data-testid="upload-icon"] {
+  transform: translateY(-3px);
+}
+
+.at-img-hint {
+  margin: 8px 4px 2px !important;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Options: same quiet card as PDF mode; never scrolls sideways */
+#at-img-options {
+  margin-top: 12px !important;
+  padding: 0 !important;
+  border: 1px solid var(--at-border) !important;
+  border-radius: 14px !important;
+  background: var(--at-surface) !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+#at-img-options > button.label-wrap {
+  margin: 0 !important;
+  padding: 12px 14px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: var(--at-text-2) !important;
+  width: 100% !important;
+  box-sizing: border-box;
+  gap: 10px;
+}
+
+#at-img-options > button.label-wrap > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#at-img-options > button.label-wrap:hover {
+  color: var(--at-text) !important;
+}
+
+#at-img-options .form,
+#at-img-options .block {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+#at-img-options .form {
+  gap: 12px !important;
+  padding: 2px 6px 10px !important;
 }

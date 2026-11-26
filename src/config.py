@@ -34,6 +34,22 @@ LANGUAGES = {
         "font_name": "NotoSansDevanagari",
         "font_path": "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
     },
+    "Tamil": {
+        "nllb_code": "tam_Taml",
+        "tesseract_code": "tam",
+        "direction": "ltr",
+        "sample": "வணக்கம், ஆவண மொழிபெயர்ப்புக்கு வரவேற்கிறோம்.",
+        "font_name": "NotoSansTamil",
+        "font_path": "/usr/share/fonts/truetype/noto/NotoSansTamil-Regular.ttf",
+    },
+    "Kannada": {
+        "nllb_code": "kan_Knda",
+        "tesseract_code": "kan",
+        "direction": "ltr",
+        "sample": "ನಮಸ್ಕಾರ, ದಾಖಲೆ ಅನುವಾದಕ್ಕೆ ಸ್ವಾಗತ.",
+        "font_name": "NotoSansKannada",
+        "font_path": "/usr/share/fonts/truetype/noto/NotoSansKannada-Regular.ttf",
+    },
     "Manglish": {
         "nllb_code": "mal_Mlym",
         "tesseract_code": "eng",
