@@ -14,5 +14,8 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.2"
+  },
+  "overrides": {
+    "tar": "^8.1.2"
   }
 }
