@@ -131,6 +131,7 @@
   "use strict";
   var KEY = "ashtrans.server";
   var OPENED = "ashtrans.opened";
+  var BUILT_IN = "ashtrans.builtin";
   var $ = function (id) { return document.getElementById(id); };
 
   function load(key, store) { try { return (store || localStorage).getItem(key); } catch (e) { return null; } }
@@ -180,9 +181,14 @@
     });
   }
 
-  // An old ngrok address no longer works: replace it with the built-in default (Tailscale Funnel).
+  // When an app update brings a new built-in address, a saved public address (ngrok, Tailscale) is
+  // out of date: switch to the new one, once. A home Wi-Fi address is kept.
   var stored = load(KEY);
-  if (stored && /ngrok/i.test(stored) && window.ASHTRANS_DEFAULT_SERVER) stored = "";
+  var builtIn = normalise(window.ASHTRANS_DEFAULT_SERVER);
+  if (builtIn && load(BUILT_IN) !== builtIn) {
+    if (stored && /ngrok|\.ts\.net/i.test(stored)) { stored = ""; save(KEY, builtIn); }
+    save(BUILT_IN, builtIn);
+  }
   var saved = normalise(stored) || normalise(window.ASHTRANS_DEFAULT_SERVER);
   var params = new URLSearchParams(window.location.search);
   var cameBack = load(OPENED, sessionStorage) === "1" || params.has("offline");
