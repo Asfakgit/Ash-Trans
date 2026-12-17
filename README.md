@@ -22,7 +22,7 @@ Built with **Meta NLLB-200** (run with CTranslate2), **Tesseract OCR**, **PyMuPD
 - **PDF, simple text**: a clean text-only PDF of the translation.
 - **Split PDF**: pick page ranges, get separate PDFs or one merged PDF.
 - **Image to PDF**: JPG, PNG, WEBP, BMP, GIF, TIFF and iPhone HEIC photos into one or many PDFs.
-- **Phone**: an Android app opens your Ash Trans from any Wi-Fi or mobile data (with a password).
+- **Phone**: an Android app opens your Ash Trans from any Wi-Fi or mobile data.
 
 ---
 
@@ -119,74 +119,77 @@ python3 -m venv .venv
 ## Use it from your phone (any Wi-Fi or mobile data)
 
 The phone app does not translate by itself: it opens Ash Trans running on your PC.
+Your PC is the server, so it **must stay on and awake**.
 
 - **Same Wi-Fi as the PC:** in the app, enter `http://<PC's IP address>:7860`
   (Windows: run `ipconfig` and use the "IPv4 Address"; Linux: `hostname -I`).
-- **Any network (mobile data, other Wi-Fi):** set up a fixed internet address with ngrok
-  and protect it with a password, as below. Your **PC must stay on and awake**.
+- **Anywhere (mobile data, any Wi-Fi):** **Tailscale Funnel** gives your PC a free, fixed
+  `https://` address, for example `https://your-pc.your-tailnet.ts.net`. Only the PC needs Tailscale;
+  the phone just opens the address. **Anyone with the address can use it**, unless you add a login (step 5).
 
-### 1. Create the login (password)
+### 1. Install Tailscale on the PC (one time)
 
-Create a file named **`auth.json`** in the Ash Trans folder with this content
-(choose your own password):
+**Windows:** install Tailscale from https://tailscale.com/download/windows and sign in
+(a Google account is fine). It starts with Windows by itself.
 
-```json
-{"username": "ashfak", "password": "your-password-here"}
-```
-
-On Windows: `notepad auth.json` in the Ash Trans folder, paste, save.
-This file is never uploaded to GitHub. Without it, Ash Trans opens without a login.
-
-### 2. Get your free ngrok address (one time)
-
-1. Sign up at https://dashboard.ngrok.com/signup
-2. Install ngrok: Windows `winget install ngrok.ngrok` · Linux `sudo snap install ngrok`
-3. Copy your token from https://dashboard.ngrok.com/get-started/your-authtoken and run:
-   ```
-   ngrok config add-authtoken YOUR_TOKEN
-   ```
-4. Your free fixed address is shown at https://dashboard.ngrok.com/domains
-   (for example `unopposed-reusable-dictate.ngrok-free.dev`).
-
-### 3. Start the public link
-
-**Windows:** the first time, in Command Prompt in the Ash Trans folder:
-
-```bat
-start_remote.bat unopposed-reusable-dictate.ngrok-free.dev
-```
-
-After that, just double-click **`start_remote.bat`** (it remembers the address). It starts
-Ash Trans too. Keep its window open; closing it turns the link off.
-
-To start it automatically when you log in to Windows: press **Win+R**, type `shell:startup`,
-press Enter, and put a **shortcut** to `start_remote.bat` in the folder that opens.
-
-**Linux:** `./run_remote.sh unopposed-reusable-dictate.ngrok-free.dev` (keep the terminal open), or
-run it in the background and at every login with the service files in `deploy/`:
+**Linux:**
 
 ```bash
-mkdir -p ~/.config/systemd/user
-cp deploy/ashtrans.service deploy/ashtrans-remote.service ~/.config/systemd/user/
-#   (edit the folder path / address inside those two files if yours differ)
-systemctl --user daemon-reload
-systemctl --user enable --now ashtrans.service ashtrans-remote.service
-sudo loginctl enable-linger "$USER"     # optional: start at boot, before you log in
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up --operator="$USER"     # open the link it prints and sign in
 ```
 
-### 4. Keep the PC awake
+### 2. Put Ash Trans online
+
+**Windows:** double-click **`start_remote.bat`**. **Linux:** run `./run_remote.sh`.
+
+It starts Ash Trans, turns Funnel on and shows your address.
+The **first time**, it shows a link to allow Funnel on your Tailscale account: open it and click
+**Enable** (the script then continues by itself).
+
+Funnel stays on, also after a restart. To take Ash Trans off the internet:
+`tailscale funnel --https=443 off`.
+
+**Start Ash Trans by itself:**
+
+- Windows: press **Win+R**, type `shell:startup`, press Enter, and put a **shortcut** to
+  `start_ashtrans.bat` in the folder that opens (it starts when you log in).
+- Linux: install the background service once (it also starts at boot, before you log in):
+
+  ```bash
+  mkdir -p ~/.config/systemd/user
+  cp deploy/ashtrans.service ~/.config/systemd/user/   # edit the folder path inside if yours differs
+  systemctl --user daemon-reload
+  systemctl --user enable --now ashtrans.service
+  sudo loginctl enable-linger "$USER"
+  ```
+
+### 3. Keep the PC awake
 
 Windows: **Settings → System → Power → Screen and sleep → "When plugged in, put my device to sleep
-after": Never**. Linux: **Settings → Power → Automatic Suspend: Off**.
+after": Never**. Linux: **Settings → Power → Automatic Suspend: Off** (at least "When Plugged In").
+On a laptop, closing the lid usually puts it to sleep, so leave it open.
 
-### 5. On the phone
+### 4. On the phone
 
-Install the Ash Trans APK (built from `mobile/`, see `mobile/README.md`), open it, enter
-`https://<your ngrok address>` and sign in with your username and password.
+Open `https://…ts.net/apk` on the phone to download the Android app (set up by `run_remote.sh` on
+Linux, once the APK is built; see `mobile/README.md`). Install it, open it and, if it asks, enter your
+`https://…ts.net` address. The address also works in any browser.
 
-> A free ngrok address can be online from **one PC at a time**. Turn the link off on the old PC
-> (close the `start_remote.bat` window, or `systemctl --user disable --now ashtrans-remote` on Linux)
-> before starting it on another.
+### 5. Optional: add a login
+
+Without a login, anyone who finds the address can use Ash Trans on your PC. To ask for a username and
+password, create a file named **`auth.json`** in the Ash Trans folder and restart Ash Trans:
+
+```json
+{"username": "your-name", "password": "a-long-password"}
+```
+
+This file is never uploaded to GitHub. Delete or rename it and restart to remove the login again.
+
+> **Private alternative:** skip Funnel and install the Tailscale app on the
+> phone too, signed in with the same account. Then use `http://<PC's Tailscale IP>:7860`
+> (`tailscale ip -4` on the PC); only your own devices can open it.
 
 ---
 
@@ -195,10 +198,11 @@ Install the Ash Trans APK (built from `mobile/`, see `mobile/README.md`), open i
 | I want to… | Windows | Linux |
 |---|---|---|
 | Use it on this PC | double-click `start_ashtrans.bat` | `.venv/bin/python app.py` |
-| Use it from my phone anywhere | double-click `start_remote.bat` | `./run_remote.sh` (or the services) |
-| Stop it | close its window(s) | Ctrl+C, or `systemctl --user stop ashtrans ashtrans-remote` |
+| Use it from my phone anywhere | double-click `start_remote.bat` | `./run_remote.sh` (once; then the service keeps it online) |
+| Stop it | close its window(s) | Ctrl+C, or `systemctl --user stop ashtrans` |
 | Get the latest version | `git pull`, then start again | `git pull`, then restart |
-| Change the password | edit `auth.json`, then start again | edit `auth.json`, then restart |
+| Add or change the login | edit `auth.json`, then start again | edit `auth.json`, then `systemctl --user restart ashtrans` |
+| Take it off the internet | `tailscale funnel --https=443 off` | `tailscale funnel --https=443 off` |
 
 Open Ash Trans at **http://localhost:7860** on the PC.
 
@@ -211,9 +215,9 @@ Open Ash Trans at **http://localhost:7860** on the PC.
 | "Translation model not found" | Do [Step 4](#step-4-create-the-translation-model-one-time-about-600-mb). |
 | `DLL load failed` when starting (Windows) | Install the Microsoft Visual C++ Redistributable: https://aka.ms/vs/17/release/vc_redist.x64.exe |
 | `py` is not recognized (Windows) | Reinstall Python and tick "Add python.exe to PATH", then open a new Command Prompt. |
-| Phone says "Can't reach the server" | Check the address in the app; make sure Ash Trans (and `start_remote.bat` for the public link) is running and the PC is awake. On the same Wi-Fi, allow Python in Windows Firewall. |
+| Phone says "Can't reach the server" | Check the address in the app; make sure Ash Trans is running, the PC is awake and signed in to Tailscale, and `tailscale funnel status` says "Funnel on". On the same Wi-Fi, allow Python in Windows Firewall. |
+| "Funnel is not enabled on your tailnet" | Open the link it shows, click **Enable**, then run `start_remote.bat` / `./run_remote.sh` again. |
 | Scanned PDFs come out untranslated | Tesseract or its language data is missing: reinstall it with the languages ticked (Windows) or install `tesseract-ocr-<lang>` (Linux). |
-| "ngrok is already running" | Close the other ngrok window (Windows) or `pkill ngrok` (Linux); a free account allows one at a time. |
 | Translation is slow | Normal on older CPUs: about 1–3 pages per minute for dense pages. Repeated text is instant (cached). |
 
 ---
@@ -236,9 +240,9 @@ In `src/pdf_layout.py`: `DEBUG_LAYOUT = True` draws a red box around every detec
 Ash Trans/
 ├── app.py                 # Gradio web UI: layout, events, optional login (auth.json)
 ├── start_ashtrans.bat     # Windows: start Ash Trans
-├── start_remote.bat       # Windows: Ash Trans + public ngrok link
-├── run_remote.sh          # Linux: Ash Trans + public ngrok link
-├── deploy/                # Linux systemd user services (background + start at login)
+├── start_remote.bat       # Windows: Ash Trans + public https link (Tailscale Funnel)
+├── run_remote.sh          # Linux: Ash Trans + public https link (Tailscale Funnel)
+├── deploy/                # Linux systemd user service (background + start at boot)
 ├── benchmark.py           # PDF translation speed benchmark
 ├── requirements.txt       # Python packages
 ├── ui/                    # styles.css (light/dark theme), app.js (browser helpers)

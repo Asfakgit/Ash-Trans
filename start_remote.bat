@@ -1,36 +1,24 @@
 @echo off
-rem Ash Trans from anywhere (any Wi-Fi or mobile data) at your fixed ngrok address.
-rem First time:  start_remote.bat your-name.ngrok-free.dev   (the address is remembered)
-rem Keep this window open; closing it turns the public link off.
+rem Open Ash Trans from any phone or browser, anywhere, at a fixed https address (Tailscale Funnel).
+rem One-time setup: install Tailscale from https://tailscale.com/download and sign in.
+rem The first run may show a link to allow Funnel: open it, click Enable.
+rem Anyone with the link can use Ash Trans, unless you add a login (auth.json, see README.md).
+rem Funnel stays on until:  tailscale funnel --https=443 off
 setlocal
 cd /d "%~dp0"
 set PORT=7860
 
-if not "%~1"=="" (
-  > .ngrok_domain echo %~1
-)
-if not exist .ngrok_domain (
-  echo Give your ngrok address once, e.g.:  start_remote.bat my-name.ngrok-free.dev
+set TS=tailscale
+where tailscale >nul 2>nul || set TS="%ProgramFiles%\Tailscale\tailscale.exe"
+%TS% version >nul 2>nul || (
+  echo Tailscale is not installed. Get it from https://tailscale.com/download and sign in.
   pause
   exit /b 1
 )
-set /p DOMAIN=<.ngrok_domain
-set DOMAIN=%DOMAIN:https://=%
-set DOMAIN=%DOMAIN: =%
-
-where ngrok >nul 2>nul || (
-  echo ngrok is not installed. Run:  winget install ngrok.ngrok   then open a new window.
-  pause
-  exit /b 1
-)
-if not exist auth.json (
-  echo auth.json is missing: it holds the login that protects the public link.
-  echo Create it as described in README.md, "Use it from your phone".
-  pause
-  exit /b 1
-)
-tasklist /fi "imagename eq ngrok.exe" | find /i "ngrok.exe" >nul && (
-  echo ngrok is already running ^(a free account allows one at a time^). Close it first.
+set TSIP=
+for /f %%i in ('%TS% ip -4 2^>nul') do if not defined TSIP set TSIP=%%i
+if not defined TSIP (
+  echo Tailscale is not signed in. Open Tailscale from the Start menu and log in, then run this again.
   pause
   exit /b 1
 )
@@ -50,16 +38,22 @@ pause
 exit /b 1
 
 :ready
-rem Never publish a server that opens without the login
+rem If a login is set up, never publish a server that started without it
+set CODE=
 for /f %%c in ('curl -s -o NUL -w "%%{http_code}" http://127.0.0.1:%PORT%/config') do set CODE=%%c
-if "%CODE%"=="200" (
+if exist auth.json if "%CODE%"=="200" (
   echo Ash Trans is running WITHOUT a login. Close the "Ash Trans server" window, then run this again.
   pause
   exit /b 1
 )
 
+%TS% funnel --bg %PORT% >nul
+set URL=
+for /f "tokens=1" %%u in ('%TS% funnel status ^| findstr /b "https://"') do if not defined URL set URL=%%u
+
 echo.
-echo Ash Trans is online at:  https://%DOMAIN%
-echo Enter that address in the Android app. Keep this window open.
-echo.
-ngrok http --url=https://%DOMAIN% %PORT%
+echo Ash Trans is online at:  %URL%
+echo Open it in the phone app or any browser.
+if not exist auth.json echo There is no login: anyone with the link can use it.
+echo It stays online while the "Ash Trans server" window is open and this PC is awake.
+pause

@@ -117,7 +117,7 @@
     <label for="url">Server address</label>
     <input id="url" type="url" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false"
            placeholder="http://192.168.1.10:7860" />
-    <p class="hint">Run AshTrans on your computer, then enter its address. Your phone must be on the same Wi-Fi.</p>
+    <p class="hint">Run AshTrans on your computer, then enter its address.</p>
     <button id="connect" type="submit">Connect</button>
     <div class="status" id="setup-status" role="status"></div>
   </form>
@@ -170,7 +170,7 @@
       button.disabled = false;
       if (!ok) {
         setStatus(statusEl, "error",
-          "Can't reach the server. Check that AshTrans is running, the address is right, and your phone is on the same Wi-Fi.");
+          "Can't reach the server. Check that AshTrans is running, your PC is on and awake, and the address is right.");
         return;
       }
       save(KEY, url);
@@ -180,7 +180,10 @@
     });
   }
 
-  var saved = normalise(load(KEY)) || normalise(window.ASHTRANS_DEFAULT_SERVER);
+  // An old ngrok address no longer works: replace it with the built-in default (Tailscale Funnel).
+  var stored = load(KEY);
+  if (stored && /ngrok/i.test(stored) && window.ASHTRANS_DEFAULT_SERVER) stored = "";
+  var saved = normalise(stored) || normalise(window.ASHTRANS_DEFAULT_SERVER);
   var params = new URLSearchParams(window.location.search);
   var cameBack = load(OPENED, sessionStorage) === "1" || params.has("offline");
 

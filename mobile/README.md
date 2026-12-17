@@ -18,6 +18,10 @@ Find the computer's address on your Wi-Fi (for example `hostname -I` on Linux). 
 be on the same Wi-Fi network. If the phone can't connect, allow port 7860 through the firewall
 (for example `sudo ufw allow 7860/tcp`).
 
+**Away from home (mobile data, any Wi-Fi):** put the PC online with Tailscale Funnel (see the main
+README, "Use it from your phone") and use its `https://…ts.net` address, for example
+`https://your-pc.your-tailnet.ts.net` (`./run_remote.sh` prints it). The APK can be downloaded from the same address plus `/apk`.
+
 ## 2. Install the app
 
 The ready-built debug APK is at `dist/AshTrans-debug.apk`.

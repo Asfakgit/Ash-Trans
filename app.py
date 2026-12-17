@@ -99,8 +99,11 @@ SPLITS_DIR.mkdir(parents=True, exist_ok=True)
 IMG2PDF_DIR = BASE_DIR / "data" / "img2pdf"
 IMG2PDF_DIR.mkdir(parents=True, exist_ok=True)
 
-# Files under assets/, data/splits/ and data/img2pdf/ are served at /gradio_api/file=...
-gr.set_static_paths([str(ASSETS_DIR), str(SPLITS_DIR), str(IMG2PDF_DIR)])
+# The built Android app, so phones can download it from the server
+APK_DIR = BASE_DIR / "mobile" / "dist"
+
+# Files under assets/, data/splits/, data/img2pdf/ and mobile/dist/ are served at /gradio_api/file=...
+gr.set_static_paths([str(ASSETS_DIR), str(SPLITS_DIR), str(IMG2PDF_DIR), str(APK_DIR)])
 
 APP_NAME = "Ash Trans"
 APP_DESCRIPTION = (
@@ -469,7 +472,7 @@ def handle_split_pdf(file_obj, current_ranges, typed_ranges_str, total_pages):
         orig_stem = Path(orig_filename).stem
         clean_stem = re.sub(r'[^\w\-.]', '_', orig_stem).strip('_') or "document"
 
-        session_id = f"{int(time.time())}_{os.getpid()}"
+        session_id = uuid.uuid4().hex  # unguessable folder: other users can't find these files
         session_out_dir = SPLITS_DIR / session_id
         session_out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -883,7 +886,8 @@ def handle_text_translation(text, src_lang, tgt_lang, progress=gr.Progress()):
         raise gr.Error(f"Translation failed: {e}")
 
 
-_current_pdf_job: Dict[str, Any] = {}
+# Current PDF job of each browser session, so Stop can only return the visitor's own document
+_pdf_jobs: Dict[str, Dict[str, str]] = {}
 
 
 def cleanup_old_temp_files():
@@ -894,11 +898,14 @@ def cleanup_old_temp_files():
         for path in temp_dir.glob("ashtrans_*"):
             if path.is_dir() and (now - path.stat().st_mtime > 1800):
                 shutil.rmtree(path, ignore_errors=True)
+        for session, job in list(_pdf_jobs.items()):
+            if not Path(job["path"]).parent.is_dir():
+                _pdf_jobs.pop(session, None)
     except Exception:
         pass
 
 
-def handle_pdf_translation(file_obj, src_lang, tgt_lang, speed_mode="Fast", layout_mode="Same layout as original", progress=gr.Progress()):
+def handle_pdf_translation(file_obj, src_lang, tgt_lang, speed_mode="Fast", layout_mode="Same layout as original", progress=gr.Progress(), request: gr.Request = None):
     """
     High-performance streaming translation for PDFs up to 100+ pages.
     Streams translated pages in real-time to the UI as they complete.
@@ -936,8 +943,9 @@ def handle_pdf_translation(file_obj, src_lang, tgt_lang, speed_mode="Fast", layo
         out_dir = Path(tempfile.mkdtemp(prefix="ashtrans_"))
         out_pdf_path = str(out_dir / out_filename)
 
-        _current_pdf_job["path"] = out_pdf_path
-        _current_pdf_job["filename"] = out_filename
+        session = getattr(request, "session_hash", None)
+        if session:
+            _pdf_jobs[session] = {"path": out_pdf_path, "filename": out_filename}
 
         generator = stream_translate_pdf(
             pdf_path=file_path,
@@ -1601,9 +1609,10 @@ def create_ui():
             outputs=[pdf_translate_btn, pdf_stop_btn],
         )
 
-        def on_pdf_stop():
-            pdf_path = _current_pdf_job.get("path")
-            out_fn = _current_pdf_job.get("filename", "translation.pdf")
+        def on_pdf_stop(request: gr.Request):
+            job = _pdf_jobs.get(getattr(request, "session_hash", None) or "", {})
+            pdf_path = job.get("path")
+            out_fn = job.get("filename", "translation.pdf")
             if pdf_path and Path(pdf_path).is_file() and Path(pdf_path).stat().st_size > 0:
                 dl_update = gr.update(value=pdf_path, label=f"Download {out_fn} (partial)", visible=True)
                 status = "<div class='at-pdf-status-pill'><b>Translation stopped</b> · Partial document saved</div>"
@@ -1792,8 +1801,8 @@ AUTH_FILE = BASE_DIR / "auth.json"
 def login_credentials() -> Optional[List[Tuple[str, str]]]:
     """Username/password from auth.json ({"username": "...", "password": "..."}), or None.
 
-    Needed when the app is reachable from the internet (run_remote.sh); without the
-    file the app opens without a login, as before. auth.json is kept out of git.
+    Optional: without the file the app opens without a login, also on the internet
+    (run_remote.sh / Tailscale Funnel). auth.json is kept out of git.
     """
     if not AUTH_FILE.is_file():
         return None
